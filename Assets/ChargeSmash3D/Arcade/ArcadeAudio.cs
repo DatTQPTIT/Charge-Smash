@@ -22,12 +22,31 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             HitCam, HitCan, HitBrick, HitGold, HitIce, Explosion, Overload, Weak, Whiff, Swing, Dodge, Skip,
             Transfer, FeverStart, FeverEnd, FreezeStart, GameOver, UiHover, UiClick, UiStart, Milestone,
-            Tick0, Tick1, Tick2, Count
+            Tick0, Tick1, Tick2, CountTick, Go, Count
         }
 
         public const int SR = 44100;
-        private const float SfxVolume = .9f;
-        private const float MusicVolume = .7f;
+        // ---- player volume settings (Settings screen), 0..1, saved in PlayerPrefs
+        public const string MasterKey = "ChargeSmash_Vol_Master", MusicKey = "ChargeSmash_Vol_Music", SfxKey = "ChargeSmash_Vol_Sfx";
+        public static float Master = 1f, Music = 1f, Sfx = 1f;
+        public static float SfxScale { get { return Master * Sfx; } }
+        private static float SfxVolume { get { return .9f * Master * Sfx; } }
+
+        public static void LoadVolumes()
+        {
+            Master = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterKey, 1f));
+            Music = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, 1f));
+            Sfx = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxKey, 1f));
+        }
+
+        public static void SaveVolumes()
+        {
+            PlayerPrefs.SetFloat(MasterKey, Master);
+            PlayerPrefs.SetFloat(MusicKey, Music);
+            PlayerPrefs.SetFloat(SfxKey, Sfx);
+            PlayerPrefs.Save();
+        }
+        private static float MusicVolume { get { return .7f * Master * Music; } }
 
         public static ArcadeAudio Instance;
 
@@ -57,6 +76,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             game = g;
             Instance = this;
+            LoadVolumes();
             pool = new AudioSource[14];
             for (int i = 0; i < pool.Length; i++)
             {
@@ -673,6 +693,25 @@ namespace ChargeAndSmash.ThreeD.Arcade
                     Fm(b, .17f, 1760f, 2f, 2f, .5f, .25f);
                     NoiseB(b, .12f, .4f, .22f, 0f, 6000f);
                     return Finish("Milestone", b, .8f, 1f);
+
+                case Id.CountTick: // countdown: a drum-like "tock" with a mallet note (no beeps)
+                    b = Buf(.4f);
+                    Thump(b, 0f, 240f, 150f, .02f, .09f, 1f);
+                    NoiseB(b, 0f, .012f, .6f, 0f, 2500f);
+                    Marimba(b, 0f, 76, .25f, .55f);
+                    return Finish("Count Tick", b, .85f, 1.2f);
+
+                case Id.Go: // "Bắt đầu!": whoosh into a big hit with a bright chord
+                    b = Buf(1.1f);
+                    Whoosh(b, 0f, .3f, .6f, 500f, 2400f, 4500f, 1f);
+                    Thump(b, .22f, 110f, 42f, .08f, .3f, 1f);
+                    NoiseB(b, .22f, .45f, .5f, 0f, 5000f);
+                    Marimba(b, .22f, 69, .5f, .55f);
+                    Marimba(b, .22f, 76, .5f, .55f);
+                    Marimba(b, .22f, 81, .5f, .55f);
+                    Marimba(b, .22f, 88, .5f, .5f);
+                    Fm(b, .22f, 1760f, 1.5f, 2f, .4f, .25f);
+                    return Finish("Go", b, .95f, 1.4f);
 
                 case Id.Tick0:
                 case Id.Tick1:

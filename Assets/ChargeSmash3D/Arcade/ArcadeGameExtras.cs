@@ -50,6 +50,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private bool wasFeverFx, wasFreezeFx;
         private ArcadeAudio audio;
         private bool suppressOverloadSfx;
+        private ArcadeResult resultView;
 
         public bool PercentVisible => showPercentSetting || forcePercent;
         public bool IsInMenu => holdForMenu;
@@ -121,6 +122,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             juice.Init(this, hudCanvas, hudFont, cam);
             menu = gameObject.AddComponent<ArcadeMenu>();
             menu.Init(this, hudFont);
+            resultView = gameObject.AddComponent<ArcadeResult>();
+            resultView.Init(this, hudFont);
         }
 
         private void AfterStartExtras()
@@ -142,6 +145,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
             wasFeverFx = wasFreezeFx = false;
             Time.timeScale = 1f;
             if (juice != null) juice.ResetAll();
+            if (resultView != null) resultView.Hide();
+        }
+
+        // ================================================================ result popup
+        private void ShowResult(int previousHigh, bool newHigh)
+        {
+            if (resultView == null) return;
+            resultView.Show(score, previousHigh, newHigh, stats.maxCombo, stats.smashed, stats.dodges);
         }
 
         // ================================================================ menu API
@@ -211,8 +222,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             string second;
             if (spec.isHazard) second = "NÉ RA!";
-            else if (spec.isFrenzy) second = "FEVER";
-            else if (spec.isFreeze) second = "SLOW-MO";
+            else if (spec.isFrenzy) second = "FEVER " + Mathf.RoundToInt(spec.powerReq * 100f) + "%";
+            else if (spec.isFreeze) second = "SLOW-MO " + Mathf.RoundToInt(spec.powerReq * 100f) + "%";
             else second = Mathf.RoundToInt(spec.powerReq * 100f) + "%";
             return spec.name + "\n" + second;
         }
@@ -293,7 +304,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             bool visible = PercentVisible;
             for (int i = 0; i < tickLabels.Count; i++) SetActiveSafe(tickLabels[i] != null ? tickLabels[i].gameObject : null, visible);
-            for (int i = 0; i < tickMarks.Count; i++) SetActiveSafe(tickMarks[i] != null ? tickMarks[i].gameObject : null, visible);
+            for (int i = 0; i < tickMarks.Count; i++) SetActiveSafe(tickMarks[i] != null ? tickMarks[i].gameObject : null, true); // the 30/50/70 lines are always visible
             if (batteryPercentText != null) SetActiveSafe(batteryPercentText.gameObject, visible || phase == Phase.Locked);
         }
 
@@ -303,6 +314,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             float dt = Time.deltaTime;
 
             if (showcase.Count > 0) UpdateShowcase(now);
+            UpdateIntro(now);
 
             // score counts up instead of jumping
             if (scoreText != null && hudMode == HudMode.Game)

@@ -10,7 +10,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
     public enum ArcadeObjectType
     {
-        Soft,    // Qua Cam    30 %
+        Soft,    // Qua Tao    30 %
         Medium,  // Ong Bo     50 %
         Hard,    // Khoi Gach  70 %
         Frenzy,  // Pin Vang   30 %  -> FEVER FRENZY 8 s
@@ -33,7 +33,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
     {
         private static readonly ArcadeObjectSpec[] all =
         {
-            new ArcadeObjectSpec { type = ArcadeObjectType.Soft,   name = "QUẢ CAM",   powerReq = .30f, label = "30%",  baseScore = 120 },
+            new ArcadeObjectSpec { type = ArcadeObjectType.Soft,   name = "QUẢ TÁO",   powerReq = .30f, label = "30%",  baseScore = 120 },
             new ArcadeObjectSpec { type = ArcadeObjectType.Medium, name = "ỐNG BƠ",    powerReq = .50f, label = "50%",  baseScore = 300 },
             new ArcadeObjectSpec { type = ArcadeObjectType.Hard,   name = "KHỐI GẠCH", powerReq = .70f, label = "70%",  baseScore = 650 },
             new ArcadeObjectSpec { type = ArcadeObjectType.Frenzy, name = "PIN VÀNG",  powerReq = .30f, label = "FEVER", baseScore = 300, isFrenzy = true },

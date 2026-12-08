@@ -16,7 +16,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
     //  * Combo multiplier up to x4.0.
     //  * Holding 100 % for more than 5.5 s overheats the capacitor: 1.2 s paralysis, combo reset,
     //    and the AI Director pushes the next objects back by 2.5 beats.
-    //  * Objects: Cam 30 % / Bo 50 % / Gach 70 % / Pin Vang (FEVER 8 s) / Tu Bang (SLOW-MO 6 s) / Pin No (dodge it).
+    //  * Objects: Tao 30 % / Bo 50 % / Gach 70 % / Pin Vang (FEVER 8 s) / Tu Bang (SLOW-MO 6 s) / Pin No (dodge it).
     //  * The schedule comes from ArcadeDirector: pattern library + golden invariant + dynamic intensity.
     // ======================================================================================
     public sealed partial class ArcadeGame : MonoBehaviour
@@ -29,7 +29,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         public Transform[] capacitorLeds;
         public ChargeSmash3DChargeElectricity chargeElectricity;
         public Transform[] beltSlats;
-        [Tooltip("0 = Cam, 1 = Ong Bo, 2 = Khoi Gach. The other item types are built from primitives.")]
+        [Tooltip("0 = Tao, 1 = Ong Bo, 2 = Khoi Gach. The other item types are built from primitives.")]
         public GameObject[] itemPrefabs;
         public GameObject fragmentPrefab;
         public GameObject overchargeEffectPrefab;
@@ -263,7 +263,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             // The first object appears at the start of the belt the moment the session starts.
             songBeat = -(travelBeats - (s.firstHitBeat + 2.0));
             sessionElapsed = 0;
-            startAt = Now + startDelaySeconds;
+            startAt = Now + (holdForMenu ? startDelaySeconds : IntroSeconds); // real runs get the ready / 3-2-1 intro
             began = false;
 
             phase = Phase.Idle;
@@ -321,7 +321,7 @@ private void Update()
                 UpdateHammerPose(now);
                 UpdateFeel(now);
                 if (EscapePressed()) { ReturnToMenu(); return; }
-                if (now > gameOverAt + .7 && AnyRestartPressed()) RestartRound();
+                if (resultView == null && now > gameOverAt + .7 && AnyRestartPressed()) RestartRound(); // the result popup has its own buttons
                 prevDebugCharge = debugChargeHeld;
                 return;
             }
@@ -380,6 +380,7 @@ private void Update()
             if (chargeHum != null) chargeHum.Stop();
             if (feverText != null) feverText.transform.parent.gameObject.SetActive(false);
 
+            UpdateTimeHud(); // the clock reads 0:00 behind the result popup
             if (stats.minVisible == int.MaxValue) stats.minVisible = 0;
             int total = stats.regularSpawned;
             string result =
@@ -390,8 +391,16 @@ private void Update()
                 "BẤM F / J HOẶC CLICK ĐỂ CHƠI LẠI";
             if (finalScoreText != null) finalScoreText.text = result + "   |   ESC: MENU";
             if (feedbackText != null) feedbackText.text = "";
-            if (gameOverPanel != null) gameOverPanel.SetActive(true);
+            if (gameOverPanel != null) gameOverPanel.SetActive(false); // the old text panel is replaced by the ArcadeResult popup
+            int previousHigh = PlayerPrefs.GetInt("ChargeSmash_Arcade_HighScore", 0);
+            bool newHigh = score > 0 && score > previousHigh;
             ArcadeTracking.EndRun(this, "complete");
+            if (newHigh && PlayerPrefs.GetInt("ChargeSmash_Arcade_HighScore", 0) < score)
+            {
+                PlayerPrefs.SetInt("ChargeSmash_Arcade_HighScore", score); // safety net if tracking was not active
+                PlayerPrefs.Save();
+            }
+            ShowResult(previousHigh, newHigh);
             Debug.Log($"[Arcade] Session finished. Score {score}, max combo {stats.maxCombo}, objects {total} (+{stats.bonusSpawned} fever), visible min/max/avg {stats.minVisible}/{stats.maxVisible}/{stats.AvgVisible:0.0}, smashed {stats.smashed}, dodges {stats.dodges}, strategic skips {stats.strategicSkips}, fevers {stats.fevers}, freezes {stats.freezes}, overheats {stats.overheats}, hazard hits {stats.hazardHits}.");
         }
 
@@ -549,7 +558,7 @@ private void UpdateItems(double now)
                 ? "BỎ QUA CHIẾN THUẬT! ĐÃ SẴN SÀNG ĐẬP VẬT LỚN."
                 : "BỎ QUA CHIẾN THUẬT! ĐANG NẠP CHO VẬT LỚN.";
             PlaySfx(ArcadeAudio.Id.Skip);
-            ShowFeedback(text, new Color(1f, .87f, .3f), 1.6);
+            // (no on-screen message for a tactical skip)
         }
 
         private MovingItem FindClosestItem(float reach, bool ignoreHazards)
@@ -1049,7 +1058,7 @@ private void UpdateItems(double now)
             RectTransform fill = MakeImage(root, "Fill", new Vector2(18f, BatteryInnerBottom), new Vector2(114f, 0f), new Color(.25f, .88f, .38f));
             batteryFill = fill;
             batteryFillImage = fill.GetComponent<Image>();
-            string[] names = { "CAM", "BƠ", "GẠCH" };
+            string[] names = { "TÁO", "BƠ", "GẠCH" };
             for (int i = 0; i < 3; i++)
             {
                 float y = BatteryInnerBottom + Thresholds[i] * BatteryInnerHeight;
@@ -1204,7 +1213,8 @@ private void UpdateHud()
             if (combo > lastComboForPulse)
             {
                 comboPulse = 1f;
-                if (combo >= 5 && combo % 5 == 0 && juice != null) { juice.ComboMilestone(combo, Multiplier); MilestoneSfx(combo); }
+                string praise = PraiseFor(combo);
+                if (praise != null && juice != null) { juice.ComboMilestone(combo, Multiplier, praise); MilestoneSfx(combo); }
             }
             lastComboForPulse = combo;
         }
@@ -1358,7 +1368,7 @@ private void UpdateVisuals(double now)
             }
             if (patternText != null)
             {
-                patternText.gameObject.SetActive(showPatternName && director != null && began);
+                patternText.gameObject.SetActive(false); // the intensity / pattern debug line is hidden
                 if (director != null)
                     patternText.text = $"CƯỜNG ĐỘ {director.GetIntensity():0.00}   •   {StripSymbols(director.currentPatternName)}";
             }
@@ -1421,6 +1431,11 @@ private void UpdateVisuals(double now)
             {
                 bool enough = Percent(reference) + energyForgivenessPercent >= Mathf.RoundToInt(Thresholds[i] * 100f);
                 tickLabels[i].color = enough && reference > 0f ? Color.white : new Color(1f, 1f, 1f, .62f);
+                if (i < tickMarks.Count && tickMarks[i] != null)
+                {
+                    Image mark = tickMarks[i].GetComponent<Image>();
+                    if (mark != null) mark.color = enough && reference > 0f ? new Color(1f, .95f, .45f, 1f) : new Color(1f, 1f, 1f, .9f);
+                }
             }
 
             string percent, state;
@@ -1620,7 +1635,7 @@ private void SampleTelemetry(float dt)
             {
                 bool humOn = feedbackSounds && phase == Phase.Charging && !gameOver;
                 if (humOn && !chargeHum.isPlaying) chargeHum.Play();
-                chargeHum.volume = Mathf.MoveTowards(chargeHum.volume, humOn ? .12f : 0f, Time.deltaTime * 5f);
+                chargeHum.volume = Mathf.MoveTowards(chargeHum.volume, humOn ? .12f * ArcadeAudio.SfxScale : 0f, Time.deltaTime * 5f);
                 chargeHum.pitch = .8f + energy * 1.5f;
                 if (!humOn && chargeHum.volume <= 0f && chargeHum.isPlaying) chargeHum.Stop();
             }

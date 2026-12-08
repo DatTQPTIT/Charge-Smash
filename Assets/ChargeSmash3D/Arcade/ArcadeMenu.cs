@@ -33,6 +33,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             public System.Action click;
             public float hover;
             public bool primary;
+            public int slider = -1; // 0 master, 1 music, 2 sfx (volume rows in Settings)
+            public RectTransform track, bar, knob;
+            public Text valueText;
         }
 
         private sealed class Page
@@ -52,6 +55,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private CanvasGroup group;
         private RectTransform canvasRect, mainRoot, settingsRoot, tutorialRoot, keyRow, jGroup;
         private Image dim, fKeyFace, jKeyFace;
+        private Text splashText;
         private Text titleText, highScoreText, settingsValue, settingsDesc, tutTitle, tutBody, tutPageText, keyLabelA, keyLabelB;
         private Btn toggleBtn, skipBtn, prevBtn, nextBtn;
 
@@ -66,6 +70,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private float showT, jFlash;
         private Vector2 lastPointer;
         private View soundView;
+        private int dragRow = -1;
+        private float volSoundT;
         private int soundSel;
 
         public bool IsOpen => view != View.Hidden;
@@ -106,8 +112,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             pages.Add(new Page
             {
                 title = "CÁC ĐỒ VẬT TRÊN BĂNG CHUYỀN",
-                body = "Mỗi vật cần <color=#FFD966>ĐỦ ĐIỆN</color> mới đập vỡ: quả cam 30%, ống bơ 50%, khối gạch 70%.\n" +
-                       "<color=#FFD966>PIN VÀNG</color> bật chế độ FEVER (gõ J liên tục), <color=#7FE3FF>TỤ BĂNG</color> làm chậm băng chuyền, " +
+                body = "Mỗi vật cần <color=#FFD966>ĐỦ ĐIỆN</color> mới đập vỡ: quả táo 30%, ống bơ 50%, khối gạch 70%.\n" +
+                       "<color=#FFD966>PIN VÀNG</color> (cần <color=#FFD966>30%</color>) bật chế độ FEVER, gõ J liên tục. <color=#7FE3FF>TỤ BĂNG</color> (cần <color=#7FE3FF>50%</color>) làm chậm băng chuyền. " +
                        "<color=#D9A0FF>PIN NỔ</color> thì ĐỪNG ĐẬP, cứ để nó trôi qua.\n" +
                        "Bỏ qua vật nào cũng không bị trừ gì, bạn tự chọn vật để đập."
             });
@@ -179,37 +185,54 @@ namespace ChargeAndSmash.ThreeD.Arcade
             mainButtons.Add(MakeBtn(mainRoot, "CHƠI", C, new Vector2(0f, 40f), new Vector2(440f, 78f), 42, true, OnPlay));
             mainButtons.Add(MakeBtn(mainRoot, "HƯỚNG DẪN", C, new Vector2(0f, -60f), new Vector2(440f, 78f), 34, false, OnTutorialButton));
             mainButtons.Add(MakeBtn(mainRoot, "CÀI ĐẶT", C, new Vector2(0f, -160f), new Vector2(440f, 78f), 34, false, OnSettingsButton));
+            if (Application.platform != RuntimePlatform.WebGLPlayer) // a browser tab cannot be closed from the game
+                mainButtons.Add(MakeBtn(mainRoot, "THOÁT GAME", C, new Vector2(0f, -260f), new Vector2(440f, 78f), 34, false, OnQuit));
 
             highScoreText = ArcadeUi.Label(mainRoot, "High score", C, new Vector2(0f, -258f), new Vector2(700f, 36f), 26,
                 TextAnchor.MiddleCenter, ArcadeUi.Cream, font, true);
+            // Minecraft-style splash next to the logo: tilted, bouncing, shows the record
+            highScoreText.gameObject.SetActive(false);
+            splashText = ArcadeUi.Label(mainRoot, "Splash", C, new Vector2(515f, 208f), new Vector2(760f, 60f), 40,
+                TextAnchor.MiddleCenter, new Color(1f, .96f, .25f), font, true);
+            Outline splashOutline = splashText.GetComponent<Outline>();
+            splashOutline.effectDistance = new Vector2(2.5f, -2.5f);
+            splashOutline.effectColor = new Color(.25f, .12f, 0f, .95f);
+            splashText.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 14f);
             Text hint = ArcadeUi.Label(mainRoot, "Hint", C, new Vector2(0f, -385f), new Vector2(1200f, 30f), 22,
                 TextAnchor.MiddleCenter, new Color(.8f, .9f, 1f, .75f), font, true);
             hint.text = "F: GIỮ ĐỂ SẠC   •   J: ĐẬP   •   ESC: VỀ MENU   |   CHUỘT HOẶC PHÍM LÊN / XUỐNG + ENTER";
         }
 
-        private void BuildSettings()
+private void BuildSettings()
         {
             settingsRoot = ArcadeUi.Stretch(canvasRect, "Settings");
             RectTransform inner;
-            ArcadeUi.Frame(settingsRoot, "Panel", C, Vector2.zero, new Vector2(920f, 500f), out inner);
+            ArcadeUi.Frame(settingsRoot, "Panel", C, Vector2.zero, new Vector2(920f, 680f), out inner);
 
-            Text title = ArcadeUi.Label(settingsRoot, "Title", C, new Vector2(0f, 180f), new Vector2(800f, 70f), 56,
+            Text title = ArcadeUi.Label(settingsRoot, "Title", C, new Vector2(0f, 285f), new Vector2(800f, 70f), 56,
                 TextAnchor.MiddleCenter, ArcadeUi.Gold, font, true);
             title.text = "CÀI ĐẶT";
 
-            toggleBtn = MakeBtn(settingsRoot, "HIỆN % TRÊN VẬT VÀ PIN", C, new Vector2(0f, 60f), new Vector2(820f, 92f), 32, false, TogglePercent);
+            toggleBtn = MakeBtn(settingsRoot, "HIỆN % TRÊN VẬT VÀ PIN", C, new Vector2(0f, 190f), new Vector2(820f, 80f), 30, false, TogglePercent);
             toggleBtn.label.alignment = TextAnchor.MiddleLeft;
             RectTransform labelRt = toggleBtn.label.rectTransform;
             labelRt.offsetMin = new Vector2(34f, 0f);
             RectTransform fillRt = (RectTransform)toggleBtn.rt.Find("Fill");
-            settingsValue = ArcadeUi.StretchLabel(fillRt, "Value", 38, TextAnchor.MiddleRight, Color.white, font, true, 0f, 34f);
+            settingsValue = ArcadeUi.StretchLabel(fillRt, "Value", 36, TextAnchor.MiddleRight, Color.white, font, true, 0f, 34f);
 
-            settingsDesc = ArcadeUi.Label(settingsRoot, "Desc", C, new Vector2(0f, -55f), new Vector2(800f, 90f), 24,
+            settingsDesc = ArcadeUi.Label(settingsRoot, "Desc", C, new Vector2(0f, 112f), new Vector2(800f, 56f), 22,
                 TextAnchor.UpperCenter, ArcadeUi.Cream, font, true, true);
 
             settingsButtons.Clear();
             settingsButtons.Add(toggleBtn);
-            settingsButtons.Add(MakeBtn(settingsRoot, "QUAY LẠI", C, new Vector2(0f, -165f), new Vector2(360f, 72f), 34, true, ShowMain));
+            settingsButtons.Add(MakeSlider(settingsRoot, "ÂM LƯỢNG TỔNG", new Vector2(0f, 30f), 0));
+            settingsButtons.Add(MakeSlider(settingsRoot, "NHẠC NỀN", new Vector2(0f, -54f), 1));
+            settingsButtons.Add(MakeSlider(settingsRoot, "HIỆU ỨNG (SFX)", new Vector2(0f, -138f), 2));
+            settingsButtons.Add(MakeBtn(settingsRoot, "QUAY LẠI", C, new Vector2(0f, -240f), new Vector2(360f, 68f), 34, true, ShowMain));
+
+            Text hint = ArcadeUi.Label(settingsRoot, "Hint", C, new Vector2(0f, -302f), new Vector2(800f, 24f), 18,
+                TextAnchor.MiddleCenter, new Color(.8f, .9f, 1f, .75f), font, true);
+            hint.text = "KÉO CHUỘT TRÊN THANH, HOẶC CHỌN HÀNG RỒI BẤM ← / → ĐỂ CHỈNH ÂM LƯỢNG";
         }
 
         private void BuildTutorial()
@@ -270,6 +293,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private void SetView(View v)
         {
             view = v;
+            dragRow = -1;
+            ArcadeAudio.SaveVolumes();
             selected = 0;
             showT = 0f;
             canvas.enabled = v != View.Hidden;
@@ -282,20 +307,25 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (v == View.Settings) RefreshSettings();
         }
 
-        private void RefreshMain()
+private void RefreshMain()
         {
             int best = PlayerPrefs.GetInt(HighScoreKey, 0);
-            highScoreText.text = best > 0 ? "KỶ LỤC  " + best.ToString("N0", CultureInfo.InvariantCulture) : "CHƠI ĐỂ LẬP KỶ LỤC ĐẦU TIÊN";
+            string line = best > 0 ? "Kỷ lục: " + best.ToString("N0", CultureInfo.InvariantCulture) + "!" : "Chơi để lập kỷ lục!";
+            highScoreText.text = line;
+            if (splashText != null) splashText.text = line;
         }
 
-        private void RefreshSettings()
+private void RefreshSettings()
         {
+            ArcadeAudio.LoadVolumes();
             bool on = game.showPercentSetting;
             settingsValue.text = on ? "BẬT" : "TẮT";
             settingsValue.color = on ? new Color(.55f, 1f, .45f) : new Color(1f, .5f, .4f);
             settingsDesc.text = on
                 ? "Đang hiện % điện cần để đập trên từng vật, trên pin và trong thông báo."
                 : "Mặc định không hiện %. Hãy cảm nhận lượng điện qua pin, độ cao của búa và tiếng \"ting\" ở mỗi mốc.";
+            foreach (Btn b in settingsButtons)
+                if (b.slider >= 0) SetSliderVisual(b, GetVol(b.slider));
         }
 
         private List<Btn> Current()
@@ -324,6 +354,113 @@ namespace ChargeAndSmash.ThreeD.Arcade
         }
 
         private void OnSettingsButton() { SetView(View.Settings); }
+
+        private void OnQuit()
+        {
+            ArcadeAudio.SaveVolumes();
+            PlayerPrefs.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        // ---- volume sliders (Settings)
+        private Btn MakeSlider(Transform parent, string text, Vector2 pos, int index)
+        {
+            Btn b = MakeBtn(parent, text, C, pos, new Vector2(820f, 72f), 28, false, null);
+            b.label.alignment = TextAnchor.MiddleLeft;
+            b.label.rectTransform.offsetMin = new Vector2(34f, 0f);
+            RectTransform fillRt = (RectTransform)b.rt.Find("Fill");
+            const float w = 340f;
+            RectTransform track = ArcadeUi.Rect(fillRt, "Track", C, C, new Vector2(90f, 0f), new Vector2(w, 12f));
+            ArcadeUi.Fill(track, new Color(1f, 1f, 1f, .2f));
+            RectTransform bar = ArcadeUi.Rect(track, "Bar", new Vector2(0f, .5f), new Vector2(0f, .5f), Vector2.zero, new Vector2(0f, 12f));
+            ArcadeUi.Fill(bar, ArcadeUi.Gold);
+            RectTransform knob = ArcadeUi.Rect(track, "Knob", new Vector2(0f, .5f), C, Vector2.zero, new Vector2(16f, 36f));
+            ArcadeUi.Fill(knob, new Color(1f, .95f, .75f));
+            b.valueText = ArcadeUi.Label(fillRt, "Value", C, new Vector2(335f, 0f), new Vector2(110f, 50f), 30,
+                TextAnchor.MiddleCenter, Color.white, font, true);
+            b.slider = index;
+            b.track = track;
+            b.bar = bar;
+            b.knob = knob;
+            SetSliderVisual(b, GetVol(index));
+            return b;
+        }
+
+        private static float GetVol(int i)
+        {
+            return i == 0 ? ArcadeAudio.Master : (i == 1 ? ArcadeAudio.Music : ArcadeAudio.Sfx);
+        }
+
+        private void SetVol(int i, float v)
+        {
+            v = Mathf.Clamp01(v);
+            if (Mathf.Approximately(GetVol(i), v)) return;
+            if (i == 0) ArcadeAudio.Master = v;
+            else if (i == 1) ArcadeAudio.Music = v;
+            else ArcadeAudio.Sfx = v;
+            if (volSoundT > 0f) return;
+            volSoundT = .12f; // preview sound while adjusting (the music is already audible)
+            ArcadeAudio a = ArcadeAudio.Instance;
+            if (i == 2 && a != null && a.Ready) a.PlayHit(1, 2, .9f);
+            else if (i == 0) ArcadeAudio.PlayUi(ArcadeAudio.Id.UiClick);
+        }
+
+        private static void SetSliderVisual(Btn b, float v)
+        {
+            float w = b.track.rect.width;
+            b.bar.sizeDelta = new Vector2(w * v, 12f);
+            b.knob.anchoredPosition = new Vector2(w * v, 0f);
+            bool off = v <= .001f;
+            b.valueText.text = off ? "TẮT" : Mathf.RoundToInt(v * 100f) + "%";
+            b.valueText.color = off ? new Color(1f, .5f, .4f) : Color.white;
+        }
+
+        private void UpdateSliders(List<Btn> list, int hover, Vector2 pointer)
+        {
+            if (list == null) return;
+            volSoundT -= Time.unscaledDeltaTime;
+            if (PointerClicked() && hover >= 0 && list[hover].slider >= 0) dragRow = hover;
+            if (dragRow >= 0)
+            {
+                if (!PointerHeld()) { dragRow = -1; ArcadeAudio.SaveVolumes(); }
+                else
+                {
+                    selected = dragRow;
+                    Btn d = list[dragRow];
+                    Vector2 local;
+                    if (RectTransformUtility.ScreenPointToLocalPointInRectangle(d.track, pointer, null, out local))
+                    {
+                        float w = d.track.rect.width;
+                        SetVol(d.slider, Mathf.Round(Mathf.Clamp01((local.x + w * .5f) / w) * 20f) / 20f);
+                    }
+                }
+            }
+            else if (selected >= 0 && selected < list.Count && list[selected].slider >= 0)
+            {
+                int dir = (RightPressed() ? 1 : 0) - (LeftPressed() ? 1 : 0);
+                if (dir != 0)
+                {
+                    int i = list[selected].slider;
+                    SetVol(i, Mathf.Round((GetVol(i) + dir * .1f) * 20f) / 20f);
+                    ArcadeAudio.SaveVolumes();
+                }
+            }
+            foreach (Btn b in list)
+                if (b.slider >= 0) SetSliderVisual(b, GetVol(b.slider));
+        }
+
+        private static bool PointerHeld()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Mouse.current != null && Mouse.current.leftButton.isPressed;
+#else
+            return Input.GetMouseButton(0);
+#endif
+        }
 
         private void TogglePercent()
         {
@@ -418,6 +555,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (view == View.Tutorial) UpdateTutorial(dt, hover);
             else
             {
+                if (view == View.Settings) UpdateSliders(list, hover, pointer);
                 if (UpPressed()) selected = (selected - 1 + list.Count) % list.Count;
                 if (DownPressed()) selected = (selected + 1) % list.Count;
                 if (PointerClicked() && hover >= 0)
@@ -444,6 +582,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 float pulse = 1f + .025f * Mathf.Sin(Time.unscaledTime * 2.2f);
                 titleText.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
                 titleText.color = Color.Lerp(ArcadeUi.Gold, new Color(1f, .9f, .55f), .5f + .5f * Mathf.Sin(Time.unscaledTime * 1.6f));
+            }
+            if (view == View.Main && splashText != null)
+            {
+                float bounce = 1f + .09f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5.2f));
+                splashText.rectTransform.localScale = new Vector3(bounce, bounce, 1f);
             }
         }
 

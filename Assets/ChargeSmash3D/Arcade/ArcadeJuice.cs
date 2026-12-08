@@ -206,7 +206,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ps.Emit(p, 1);
         }
 
-        /// <summary>A successful smash. tier 0 = Cam, 1 = Ong Bo, 2 = Khoi Gach.</summary>
+        /// <summary>A successful smash. tier 0 = Tao, 1 = Ong Bo, 2 = Khoi Gach.</summary>
         public void Hit(Vector3 pos, int tier, int combo)
         {
             pos.z = -1.2f;
@@ -313,12 +313,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
             punch = Mathf.Max(punch, .5f);
         }
 
-        public void ComboMilestone(int combo, float multiplier)
+        public void ComboMilestone(int combo, float multiplier, string praise = null)
         {
             if (milestone != null)
             {
                 float k = Mathf.InverseLerp(1f, 4f, multiplier);
-                milestone.text = "COMBO " + combo + "!";
+                milestone.text = string.IsNullOrEmpty(praise) ? "COMBO " + combo + "!" : praise;
                 milestone.color = Color.Lerp(new Color(1f, .87f, .4f), new Color(1f, .45f, .25f), k);
                 milestone.gameObject.SetActive(true);
                 milestoneT = 0f;

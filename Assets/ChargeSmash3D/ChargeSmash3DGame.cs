@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
@@ -219,7 +219,7 @@ namespace ChargeAndSmash.ThreeD
         private Text feverText;
         private Image feverTint;
 
-        private static readonly string[] KindNames = { "QUẢ CAM", "ỐNG BƠ", "GẠCH" };
+        private static readonly string[] KindNames = { "QUẢ TÁO", "ỐNG BƠ", "GẠCH" };
         private static readonly int[] DemoKinds = { 0, 1, 0, 2, 0, 1, 2, 0, 1, 0, 0, 2, 1, 0, 2, 1, 0, 1 };
 
         private sealed class MovingItem
