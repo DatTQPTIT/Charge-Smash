@@ -1,0 +1,22 @@
+{
+  "levelId": "sample_level",
+  "levelName": "Level mẫu (8 vật)",
+  "difficulty": "Easy",
+  "audioTrack": "Audio/Tracks/sample_level",
+  "bpm": 100,
+  "offsetMs": 0,
+  "maxHearts": 3,
+  "travelTimeBeats": 3,
+  "physicsConfig": { "sourceVoltage": 5, "resistance": 1000, "capacitance": 0.001, "tau": 1, "overchargeMarginSec": 0.35, "overchargeLockBeats": 1.2 },
+  "scoringConfig": { "baseScore": 100, "toleranceSec": 0.1, "minHitRatio": 0.7, "comboBonus": 0.1, "comboCap": 2 },
+  "chart": [
+    { "id": 1, "type": "soft", "hitBeat": 4 },
+    { "id": 2, "type": "medium", "hitBeat": 9 },
+    { "id": 3, "type": "hard", "hitBeat": 15 },
+    { "id": 4, "type": "soft", "hitBeat": 20 },
+    { "id": 5, "type": "soft", "hitBeat": 24 },
+    { "id": 6, "type": "medium", "hitBeat": 29 },
+    { "id": 7, "type": "hard", "hitBeat": 35 },
+    { "id": 8, "type": "soft", "hitBeat": 40 }
+  ]
+}

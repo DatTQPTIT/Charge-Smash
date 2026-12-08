@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charge & Smash Level Chart</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">⚡ Charge &amp; Smash <span>Level Chart Tool</span></div>
+  <label class="btn primary" title="Mở file nhạc (mp3 / wav / ogg)">
+    🎵 Mở nhạc<input id="audioFile" type="file" accept="audio/*,.mp3,.wav,.ogg" hidden>
+  </label>
+  <label class="btn" title="Mở file Level JSON đã xuất trước đó">
+    📂 Mở JSON<input id="jsonFile" type="file" accept=".json,application/json" hidden>
+  </label>
+  <div class="sep"></div>
+  <button id="btnPlay" class="btn" disabled>▶ Phát</button>
+  <button id="btnStop" class="btn" disabled title="Về đầu bài (Home)">⏮</button>
+  <span id="clock" class="clock">0:00.000 · beat 0.00</span>
+  <div class="sep"></div>
+  <div class="seg" role="tablist">
+    <button id="modeEdit" class="segbtn active">✏️ Soạn</button>
+    <button id="modePlay" class="segbtn">🎮 Chơi thử</button>
+  </div>
+  <div class="grow"></div>
+  <button id="btnUndo" class="btn" title="Hoàn tác (Ctrl+Z)">↶</button>
+  <button id="btnRedo" class="btn" title="Làm lại (Ctrl+Y)">↷</button>
+  <button id="btnHelp" class="btn">❔ Hướng dẫn</button>
+  <button id="btnExport" class="btn primary" disabled>💾 Xuất JSON</button>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <section>
+      <h2>1 · Nhạc &amp; Nhịp</h2>
+      <div id="songName" class="muted">Chưa mở file nhạc</div>
+      <div class="grid2">
+        <label>BPM <input id="bpm" type="number" step="0.01" min="30" max="300" disabled></label>
+        <label>Offset (ms) <input id="offsetMs" type="number" step="1" disabled></label>
+      </div>
+      <div class="row">
+        <button class="btn sm" data-bpm="half" disabled>÷2</button>
+        <button class="btn sm" data-bpm="double" disabled>×2</button>
+        <button class="btn sm" data-off="-10" disabled>−10ms</button>
+        <button class="btn sm" data-off="-1" disabled>−1</button>
+        <button class="btn sm" data-off="1" disabled>+1</button>
+        <button class="btn sm" data-off="10" disabled>+10ms</button>
+      </div>
+      <div class="row">
+        <button id="btnRefit" class="btn sm" disabled title="Giữ BPM, tự căn lại offset theo nhạc">🎯 Căn lại offset</button>
+        <button id="btnTap" class="btn sm" disabled title="Gõ phím T theo nhịp khi nhạc đang phát">👆 Tap (T)</button>
+      </div>
+      <div id="candidates" class="chips"></div>
+      <label>Phách 1 của ô nhịp
+        <select id="downbeat" disabled>
+          <option value="0">beat 0</option><option value="1">beat 1</option>
+          <option value="2">beat 2</option><option value="3">beat 3</option>
+        </select>
+      </label>
+      <div id="analysisInfo" class="muted small"></div>
+      <div class="row">
+        <label class="check"><input id="metronome" type="checkbox"> Metronome (M)</label>
+        <label class="check"><input id="noteTicks" type="checkbox" checked> Âm báo nốt</label>
+      </div>
+      <div class="grid2">
+        <label>Tốc độ phát
+          <select id="rate"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select>
+        </label>
+        <label>Bù trễ âm thanh (ms) <input id="latencyMs" type="number" step="5" value="0"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>2 · Thông tin Level</h2>
+      <div class="grid2">
+        <label>levelId <input id="levelId" value="level_01"></label>
+        <label>Độ khó
+          <select id="difficulty"><option>Easy</option><option selected>Normal</option><option>Hard</option><option>Expert</option></select>
+        </label>
+      </div>
+      <label>levelName <input id="levelName" value="Màn 1"></label>
+      <label>audioTrack <input id="audioTrack" value="Audio/Tracks/level_01"></label>
+      <div class="grid3">
+        <label>T0 (beat) <input id="T0" type="number" step="0.5" min="2" max="4" value="3"></label>
+        <label>Tim <input id="maxHearts" type="number" min="1" max="5" value="3"></label>
+        <label>Điện áp U0 <input id="voltage" type="number" step="1" value="5"></label>
+      </div>
+      <details>
+        <summary>Thông số vật lý &amp; điểm (GDD)</summary>
+        <div class="grid2">
+          <label>R (Ω) <input id="resistance" type="number" value="1000"></label>
+          <label>C (F) <input id="capacitance" type="number" step="0.0001" value="0.001"></label>
+          <label>tau (s) <input id="tau" type="number" step="0.1" value="1"></label>
+          <label>Overcharge margin (s) <input id="overMargin" type="number" step="0.05" value="0.35"></label>
+          <label>Khoá sau Overcharge (beat) <input id="overLock" type="number" step="0.1" value="1.2"></label>
+          <label>Base score <input id="baseScore" type="number" value="100"></label>
+          <label>Dung sai Perfect (s) <input id="tolerance" type="number" step="0.01" value="0.1"></label>
+          <label>Min hit ratio <input id="minHit" type="number" step="0.05" value="0.7"></label>
+          <label>Combo bonus <input id="comboBonus" type="number" step="0.05" value="0.1"></label>
+          <label>Combo cap <input id="comboCap" type="number" step="0.1" value="2"></label>
+        </div>
+      </details>
+    </section>
+
+    <section>
+      <h2>3 · Gợi ý nốt tự động</h2>
+      <label>Mật độ <span id="densityVal" class="muted">0.50</span>
+        <input id="density" type="range" min="0" max="1" step="0.05" value="0.5">
+      </label>
+      <div class="grid3">
+        <label>Đệm (beat) <input id="buffer" type="number" step="0.25" min="0" value="0.5"></label>
+        <label>Lưới
+          <select id="genGrid"><option value="1">1 beat</option><option value="2">½ beat</option></select>
+        </label>
+        <label>Seed <input id="seed" type="number" value="1"></label>
+      </div>
+      <button id="btnGenerate" class="btn primary wide" disabled>✨ Gợi ý nốt (thay chart hiện tại)</button>
+      <p class="muted small">Đổi độ khó sẽ nạp lại mặc định Đệm/Lưới của độ khó đó.</p>
+    </section>
+
+    <section>
+      <h2>4 · Kiểm tra <span id="issueCount" class="badge"></span></h2>
+      <ul id="issues" class="issues"></ul>
+    </section>
+
+    <section>
+      <h2>5 · Thống kê</h2>
+      <div id="stats" class="stats muted">—</div>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <span class="muted small">Snap</span>
+      <select id="snap"><option value="1">1</option><option value="2" selected>½</option><option value="4">¼</option></select>
+      <span class="muted small">Zoom</span>
+      <input id="zoom" type="range" min="12" max="200" value="48">
+      <label class="check"><input id="follow" type="checkbox" checked> Theo đầu phát</label>
+      <div class="grow"></div>
+      <span class="legend"><i style="background:var(--soft)"></i>Mềm 0.8b</span>
+      <span class="legend"><i style="background:var(--medium)"></i>Trung bình 1.4b</span>
+      <span class="legend"><i style="background:var(--hard)"></i>Cứng 2.0b</span>
+    </div>
+    <canvas id="overview" class="overview" height="44"></canvas>
+    <canvas id="timeline" class="timeline" height="300"></canvas>
+    <div class="gamewrap">
+      <canvas id="game" class="game" height="320"></canvas>
+      <div class="gameside">
+        <label class="check"><input id="bot" type="checkbox"> Bot tự chơi Perfect</label>
+        <label class="check"><input id="noDeath" type="checkbox" checked> Không Game Over</label>
+        <div id="tally" class="tally"></div>
+        <p class="muted small" id="playHint">Chế độ Chơi thử: <b>Space / giữ chuột</b> trên khung game để nạp, thả để đập. <b>Enter</b> = phát/dừng.</p>
+      </div>
+    </div>
+    <div class="hints muted small" id="editHints">
+      Click vào hàng <b>Cứng / Trung bình / Mềm</b> để thêm nốt · kéo để dời · chuột phải hoặc <b>Delete</b> để xoá ·
+      <b>1/2/3</b> đổi loại nốt đang chọn · <b>←/→</b> dời theo snap · <b>Space</b> phát/dừng · lăn chuột = cuộn, <b>Ctrl+lăn</b> = zoom · click thước để tua.
+    </div>
+  </main>
+</div>
+
+<div id="busy" class="busy" hidden><div class="busybox"><div class="spinner"></div><div id="busyText">Đang phân tích…</div></div></div>
+
+<dialog id="help">
+  <h2>Quy trình làm một level</h2>
+  <ol>
+    <li><b>Mở nhạc</b> → tool tự dò BPM, offset (thời điểm beat 0) và gợi ý chart.</li>
+    <li>Bật <b>Metronome</b>, nghe thử. Nếu tiếng click lệch: dùng ±1/±10ms, hoặc ÷2 / ×2 nếu nhịp chậm/nhanh gấp đôi, hoặc chọn BPM ứng viên khác.</li>
+    <li>Chỉnh <b>Phách 1 của ô nhịp</b> sao cho số ô nhịp (vạch đậm) trùng với chỗ nhạc "vào câu".</li>
+    <li>Chọn <b>Độ khó</b>, kéo <b>Mật độ</b>, bấm <b>Gợi ý nốt</b>. Thử vài seed nếu muốn biến thể.</li>
+    <li>Sửa tay trên timeline. Thanh màu sau mỗi nốt là khoảng <b>giữ nạp</b> (từ hitBeat − T1 tới hitBeat) — các thanh không được chồng lên nốt trước.</li>
+    <li>Mục <b>Kiểm tra</b> phải hết lỗi đỏ. Cảnh báo vàng là nên xem lại.</li>
+    <li>Sang <b>Chơi thử</b> để chơi bằng Space, hoặc bật Bot để xem.</li>
+    <li><b>Xuất JSON</b> → đặt file vào project Unity. Copy file nhạc theo đường dẫn <code>audioTrack</code>.</li>
+  </ol>
+  <p class="muted small">Chi tiết: xem HUONG_DAN.md cạnh file index.html.</p>
+  <form method="dialog"><button class="btn primary">Đóng</button></form>
+</dialog>
+
+<script src="js/analysis.js"></script>
+<script src="js/generator.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

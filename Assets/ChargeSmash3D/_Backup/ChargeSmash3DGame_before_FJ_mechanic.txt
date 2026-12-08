@@ -1,0 +1,726 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace ChargeAndSmash.ThreeD
+{
+    // ---- Level JSON (exported by the Level Chart Tool) ----
+    [System.Serializable] public class ChargeLevelNote { public int id; public string type; public float hitBeat; }
+    [System.Serializable] public class ChargeLevelPhysics { public float overchargeMarginSec = .35f; public float overchargeLockBeats = 1.2f; }
+    [System.Serializable] public class ChargeLevelScoring
+    {
+        public float baseScore = 100f; public float toleranceSec = .1f; public float minHitRatio = .7f;
+        public float comboBonus = .1f; public float comboCap = 2f;
+    }
+    [System.Serializable] public class ChargeLevelData
+    {
+        public string levelId; public string levelName; public string difficulty; public string audioTrack;
+        public float bpm = 100f; public float offsetMs; public int maxHearts = 3; public float travelTimeBeats = 3f;
+        public ChargeLevelPhysics physicsConfig = new ChargeLevelPhysics();
+        public ChargeLevelScoring scoringConfig = new ChargeLevelScoring();
+        public List<ChargeLevelNote> chart = new List<ChargeLevelNote>();
+    }
+
+    public sealed class ChargeSmash3DGame : MonoBehaviour
+    {
+        public float bpm = 100f;
+        public int maxHearts = 3;
+        public Transform hammerPivot;
+        public Transform motorWheel;
+        public Transform capacitorLamp;
+        public Transform[] capacitorLeds;
+        public ChargeSmash3DChargeElectricity chargeElectricity;
+        public Transform[] beltSlats;
+        public GameObject[] itemPrefabs;
+        public GameObject fragmentPrefab;
+        public GameObject overchargeEffectPrefab;
+        public Transform spawnedItemsRoot;
+        public GameObject editPreview;
+        public Image chargeCircle;
+        public RectTransform movingCircleRing;
+        public Image timingPulseRing;
+        public RectTransform barFill;
+        public RectTransform perfectMarker;
+        public RectTransform minMarker;
+        public RectTransform overMarker;
+        public Text[] hearts;
+        public Text scoreText;
+        public Text comboText;
+        public Text perfectLabel;
+        public Text feedbackText;
+        public Image[] resultTabs;
+        public Text[] resultLabels;
+        public Text hintText;
+        public GameObject gameOverPanel;
+        public Text finalScoreText;
+
+        public float toleranceSeconds = 0.1f;
+        public float minHitRatio = 0.7f;
+        public float overchargeMarginSeconds = 0.35f;
+        public float overchargeLockBeats = 1.2f;
+
+        [Header("Level (optional) - leave empty to keep the built-in demo pattern")]
+        [Tooltip("Level JSON exported from the Level Chart Tool.")]
+        public TextAsset levelJson;
+        [Tooltip("Or a path inside a Resources folder without extension, e.g. Levels/level_01.")]
+        public string levelResourcePath = "";
+        [Tooltip("Optional. If empty, the clip is loaded from Resources using the JSON 'audioTrack' path.")]
+        public AudioClip musicClip;
+        [Range(0f, 1f)] public float musicVolume = 1f;
+
+        public const float DefaultHammerRestAngle = -48f;
+        public const float DefaultHammerMaxRaiseAngle = 180f;
+        [Header("Hammer Motion")]
+        public float hammerRestAngle = DefaultHammerRestAngle;
+        public float hammerMaxRaiseAngle = DefaultHammerMaxRaiseAngle;
+        public float hammerDropSeconds = .12f;
+
+        private const float SpawnX = 8.1f;
+        private const float HammerX = -2.8f;
+        // Root bottoms align with the conveyor's upper surface at y = -0.344.
+        private const float ObjectY = -0.34f;
+        private const float BarWidth = 1290f;
+        private const float OuterTimingDiameter = 177f;
+        private const float ZeroTimingDiameter = 60f;
+        private const float TimingPulseEndDiameter = 260f;
+        private const float TimingPulseDuration = .65f;
+        private enum ResultKind { None = -1, Miss, Weak, Hit, Perfect, Overcharge }
+        private ResultKind activeResult = ResultKind.None;
+        private readonly float[] chargeBeats = { 0.8f, 1.4f, 2f };
+        private readonly List<MovingItem> items = new List<MovingItem>();
+        private readonly HashSet<int> handledFutureIndices = new HashSet<int>();
+        private double startDsp;
+        private double holdDsp;
+        private double lockUntilDsp;
+        private double feedbackUntilDsp;
+        private double timingPulseStartDsp = -1;
+        private int nextSpawnIndex;
+        private int assignedIndex;
+        private int heartsRemaining;
+        private int score;
+        private int combo;
+        private bool holding;
+        private bool requireFreshPress;
+        private bool gameOver;
+        private double hammerDropStartDsp = -1;
+        private float hammerReleaseAngle;
+        private float overFlash;
+        private AudioSource sfx;
+        private AudioSource music;
+        private AudioClip tickClip;
+        private AudioClip hitClip;
+        private int lastBeat = -1;
+
+        // Level state. travelBeats = T0 (spawn -> hammer, also the Charge Bar length in beats).
+        private float travelBeats = 3f;
+        private float baseScore = 100f;
+        private float comboBonus = .1f;
+        private float comboCap = 2f;
+        private ChargeLevelData level;
+        private readonly List<int> chartKinds = new List<int>();
+        private readonly List<float> chartHitBeats = new List<float>();
+        private AudioClip levelClip;
+
+        private sealed class MovingItem
+        {
+            public int index;
+            public int kind;
+            public double spawnDsp;
+            public GameObject visual;
+            public bool resolved;
+        }
+
+        private double BeatSeconds => 60.0 / Mathf.Max(30f, bpm);
+        private double Now => AudioSettings.dspTime;
+
+        // ---- chart access: demo pattern (no JSON) or the loaded level ----
+        private bool HasLevel => level != null;
+        private int KindOf(int index)
+        {
+            if (!HasLevel) return index % 3;
+            return index >= 0 && index < chartKinds.Count ? chartKinds[index] : 0;
+        }
+        private double SpawnBeatOf(int index) => HasLevel ? chartHitBeats[index] - travelBeats : index * 4.0;
+        private bool HasMoreSpawns => !HasLevel || nextSpawnIndex < chartKinds.Count;
+
+        private void Start()
+        {
+            if (editPreview != null) editPreview.SetActive(false);
+            sfx = gameObject.AddComponent<AudioSource>();
+            sfx.playOnAwake = false;
+            tickClip = MakeTone("Beat", 680f, 0.045f, 0.08f);
+            hitClip = MakeTone("Impact", 110f, 0.12f, 0.2f);
+            music = gameObject.AddComponent<AudioSource>();
+            music.playOnAwake = false;
+            music.loop = false;
+            LoadLevel();
+            RestartRound();
+        }
+
+        // Parses the Level JSON and applies bpm / T0 / hearts / scoring / physics to the game.
+        private void LoadLevel()
+        {
+            level = null;
+            chartKinds.Clear();
+            chartHitBeats.Clear();
+            levelClip = null;
+            TextAsset source = levelJson;
+            if (source == null && !string.IsNullOrEmpty(levelResourcePath)) source = Resources.Load<TextAsset>(levelResourcePath);
+            if (source == null) return;
+
+            ChargeLevelData data;
+            try { data = JsonUtility.FromJson<ChargeLevelData>(source.text); }
+            catch (System.Exception e) { Debug.LogError("[ChargeSmash] Level JSON is invalid: " + e.Message); return; }
+            if (data == null || data.chart == null || data.chart.Count == 0)
+            {
+                Debug.LogError("[ChargeSmash] Level JSON has no chart. Falling back to the demo pattern.");
+                return;
+            }
+
+            data.chart.Sort((a, b) => a.hitBeat.CompareTo(b.hitBeat));
+            foreach (ChargeLevelNote note in data.chart)
+            {
+                int kind;
+                switch ((note.type ?? "").ToLowerInvariant())
+                {
+                    case "soft": kind = 0; break;
+                    case "medium": kind = 1; break;
+                    case "hard": kind = 2; break;
+                    default:
+                        Debug.LogWarning($"[ChargeSmash] Note #{note.id}: unknown type '{note.type}', using soft.");
+                        kind = 0; break;
+                }
+                chartKinds.Add(kind);
+                chartHitBeats.Add(note.hitBeat);
+            }
+
+            level = data;
+            bpm = Mathf.Max(30f, data.bpm);
+            maxHearts = Mathf.Max(1, data.maxHearts);
+            travelBeats = Mathf.Clamp(data.travelTimeBeats, 2f, 6f);
+            if (data.scoringConfig != null)
+            {
+                toleranceSeconds = data.scoringConfig.toleranceSec;
+                minHitRatio = data.scoringConfig.minHitRatio;
+                baseScore = data.scoringConfig.baseScore;
+                comboBonus = data.scoringConfig.comboBonus;
+                comboCap = data.scoringConfig.comboCap;
+            }
+            if (data.physicsConfig != null)
+            {
+                overchargeMarginSeconds = data.physicsConfig.overchargeMarginSec;
+                overchargeLockBeats = data.physicsConfig.overchargeLockBeats;
+            }
+            levelClip = musicClip;
+            if (levelClip == null && !string.IsNullOrEmpty(data.audioTrack))
+                levelClip = Resources.Load<AudioClip>(data.audioTrack);
+            if (levelClip == null)
+                Debug.LogWarning($"[ChargeSmash] No music for level '{data.levelId}'. Assign 'Music Clip' or put the audio at Resources/{data.audioTrack}. The level runs silently.");
+            Debug.Log($"[ChargeSmash] Loaded level '{data.levelId}' ({data.levelName}): {chartKinds.Count} notes, {bpm} BPM, offset {data.offsetMs} ms, T0 {travelBeats}.");
+        }
+
+        public void RestartRound()
+        {
+            foreach (MovingItem item in items)
+                if (item.visual != null) Destroy(item.visual);
+            items.Clear();
+            handledFutureIndices.Clear();
+            if (music != null) music.Stop();
+            if (HasLevel)
+            {
+                // Beat 0 of the chart is at audio time offsetMs; start the audio slightly in the future.
+                double audioStart = Now + 0.5;
+                startDsp = audioStart + level.offsetMs / 1000.0;
+                if (levelClip != null && music != null)
+                {
+                    music.clip = levelClip;
+                    music.volume = musicVolume;
+                    music.PlayScheduled(audioStart);
+                }
+            }
+            else startDsp = Now + 0.15;
+            lockUntilDsp = 0;
+            nextSpawnIndex = 0;
+            heartsRemaining = maxHearts;
+            score = 0;
+            combo = 0;
+            holding = false;
+            if (chargeElectricity != null) chargeElectricity.Stop();
+            requireFreshPress = false;
+            gameOver = false;
+            lastBeat = -1;
+            hammerDropStartDsp = -1;
+            UpdateHammerPose(Now, 0f);
+            timingPulseStartDsp = -1;
+            if (timingPulseRing != null) timingPulseRing.enabled = false;
+            if (gameOverPanel != null) gameOverPanel.SetActive(false);
+            SetResultKind(ResultKind.None);
+            if (barFill != null) barFill.sizeDelta = new Vector2(0, barFill.sizeDelta.y);
+            ShowFeedback("GIỮ ĐỂ NẠP • THẢ ĐỂ ĐẬP", new Color(1f, .87f, .49f), 2.2);
+            UpdateHud();
+        }
+
+        private void Update()
+        {
+            if (gameOver)
+            {
+                UpdateHammerPose(Now, 0f);
+                if (PressedThisFrame()) RestartRound();
+                return;
+            }
+
+            double now = Now;
+            if (now < startDsp) return;
+            double elapsedBeats = (now - startDsp) / BeatSeconds;
+
+            while (HasMoreSpawns && elapsedBeats >= SpawnBeatOf(nextSpawnIndex))
+                Spawn(nextSpawnIndex++);
+
+            int beat = Mathf.FloorToInt((float)elapsedBeats);
+            if (beat != lastBeat)
+            {
+                lastBeat = beat;
+                if (sfx != null && tickClip != null) sfx.PlayOneShot(tickClip);
+            }
+
+            UpdateItems(now);
+            UpdateInput(now);
+            UpdateVisuals(now);
+            CheckLevelComplete();
+        }
+
+        private void CheckLevelComplete()
+        {
+            if (!HasLevel || gameOver || holding || HasMoreSpawns || items.Count > 0) return;
+            gameOver = true;
+            if (music != null) music.Stop();
+            if (chargeElectricity != null) chargeElectricity.Stop();
+            if (finalScoreText != null) finalScoreText.text = $"HOÀN THÀNH!\nĐIỂM: {score:N0}\nNHẤN / CHẠM ĐỂ CHƠI LẠI";
+            if (feedbackText != null) feedbackText.text = "";
+            if (gameOverPanel != null) gameOverPanel.SetActive(true);
+        }
+
+        private void Spawn(int index)
+        {
+            int kind = KindOf(index);
+            if (itemPrefabs == null || itemPrefabs.Length <= kind || itemPrefabs[kind] == null) return;
+            GameObject go = Instantiate(itemPrefabs[kind], new Vector3(SpawnX, ObjectY, 0), Quaternion.identity, spawnedItemsRoot);
+            go.name = $"Item {index + 1} - {(kind == 0 ? "Soft" : kind == 1 ? "Medium" : "Hard")}";
+            bool alreadyHandled = handledFutureIndices.Remove(index);
+            items.Add(new MovingItem { index = index, kind = kind, spawnDsp = startDsp + SpawnBeatOf(index) * BeatSeconds, visual = go, resolved = alreadyHandled });
+        }
+
+        private void UpdateItems(double now)
+        {
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                MovingItem item = items[i];
+                float ageBeats = (float)((now - item.spawnDsp) / BeatSeconds);
+                if (item.visual != null)
+                {
+                    float x = ageBeats <= travelBeats
+                        ? Mathf.Lerp(SpawnX, HammerX, ageBeats / travelBeats)
+                        : Mathf.Lerp(HammerX, -4.45f, Mathf.Clamp01(ageBeats - travelBeats));
+                    item.visual.transform.position = new Vector3(x, ObjectY, 0);
+                }
+                if (!item.resolved && ageBeats >= travelBeats + 1f)
+                {
+                    item.resolved = true;
+                    RegisterMiss(item);
+                }
+                if (ageBeats >= travelBeats + 1.25f)
+                {
+                    if (item.visual != null) Destroy(item.visual);
+                    items.RemoveAt(i);
+                }
+            }
+        }
+
+        private void UpdateInput(double now)
+        {
+            if (ReleasedThisFrame())
+            {
+                requireFreshPress = false;
+                if (holding) Release(now);
+            }
+            if (now < lockUntilDsp) return;
+            if (PressedThisFrame() && !requireFreshPress && !holding)
+            {
+                holding = true;
+                holdDsp = now;
+                hammerDropStartDsp = -1;
+                MovingItem target = FirstUnresolved();
+                assignedIndex = target != null ? target.index : nextSpawnIndex;
+                TryPulseOnCircleMatch(target, now);
+            }
+            if (holding)
+            {
+                double hold = now - holdDsp;
+                int kind = KindOf(assignedIndex);
+                double t1 = chargeBeats[kind] * BeatSeconds;
+                if (hold > t1 + overchargeMarginSeconds)
+                {
+                    BeginHammerDrop(now);
+                    holding = false;
+                    if (chargeElectricity != null) chargeElectricity.Stop();
+                    requireFreshPress = true;
+                    lockUntilDsp = now + overchargeLockBeats * BeatSeconds;
+                    ResolveAssigned();
+                    if (overchargeEffectPrefab != null)
+                    {
+                        GameObject effect = Instantiate(overchargeEffectPrefab, Vector3.zero, Quaternion.identity);
+                        Destroy(effect, .7f);
+                    }
+                    overFlash = 0.7f;
+                    combo = 0;
+                    LoseHeart(ResultKind.Overcharge);
+                }
+            }
+        }
+
+        private void TryPulseOnCircleMatch(MovingItem target, double now)
+        {
+            if (target == null || timingPulseRing == null) return;
+            double expectedPress = target.spawnDsp + (travelBeats - chargeBeats[target.kind]) * BeatSeconds;
+            if (Mathf.Abs((float)(now - expectedPress)) > toleranceSeconds) return;
+            timingPulseStartDsp = now;
+            timingPulseRing.enabled = true;
+        }
+
+        private float ComboMultiplier() => Mathf.Min(1f + combo * comboBonus, comboCap);
+
+        private void Release(double now)
+        {
+            BeginHammerDrop(now);
+            holding = false;
+            if (chargeElectricity != null) chargeElectricity.Stop();
+            if (sfx != null && hitClip != null) sfx.PlayOneShot(hitClip);
+            MovingItem target = FindItem(assignedIndex);
+            bool underHammer = target != null && !target.resolved &&
+                Mathf.Abs((float)((now - target.spawnDsp) - travelBeats * BeatSeconds)) <= toleranceSeconds;
+            if (!underHammer)
+            {
+                ResolveAssigned();
+                if (target != null) MarkMiss(target);
+                combo = 0;
+                LoseHeart(ResultKind.Miss);
+                return;
+            }
+
+            double held = now - holdDsp;
+            double t1 = chargeBeats[target.kind] * BeatSeconds;
+            target.resolved = true;
+            if (held < t1 * minHitRatio)
+            {
+                combo = 0;
+                Crack(target);
+                ShowFeedback("WEAK", new Color(1f, .65f, .27f), 1.0, ResultKind.Weak);
+            }
+            else if (Mathf.Abs((float)(held - t1)) <= toleranceSeconds)
+            {
+                int earned = Mathf.RoundToInt(baseScore * ComboMultiplier());
+                score += earned;
+                combo++;
+                Smash(target);
+                ShowFeedback($"PERFECT  +{earned}", new Color(.68f, 1f, .46f), 1.0, ResultKind.Perfect);
+            }
+            else
+            {
+                int earned = Mathf.RoundToInt(baseScore * .6f * ComboMultiplier());
+                score += earned;
+                combo = 0;
+                Smash(target);
+                ShowFeedback($"HIT  +{earned}", new Color(1f, .83f, .4f), 1.0, ResultKind.Hit);
+            }
+            UpdateHud();
+        }
+
+        private void ResolveAssigned()
+        {
+            MovingItem item = FindItem(assignedIndex);
+            if (item != null) item.resolved = true;
+            else handledFutureIndices.Add(assignedIndex);
+        }
+
+        private MovingItem FindItem(int index)
+        {
+            foreach (MovingItem item in items) if (item.index == index) return item;
+            return null;
+        }
+
+        private MovingItem FirstUnresolved()
+        {
+            foreach (MovingItem item in items) if (!item.resolved) return item;
+            return null;
+        }
+
+        private void Crack(MovingItem item)
+        {
+            if (item.visual == null) return;
+            Transform cracks = item.visual.transform.Find("Crack Lines");
+            if (cracks != null) cracks.gameObject.SetActive(true);
+            Renderer[] renderers = item.visual.GetComponentsInChildren<Renderer>();
+            foreach (Renderer renderer in renderers)
+                if (renderer.material.HasProperty("_BaseColor"))
+                    renderer.material.color *= .58f;
+        }
+
+        private void Smash(MovingItem item)
+        {
+            if (item.visual == null) return;
+            Renderer[] renderers = item.visual.GetComponentsInChildren<Renderer>();
+            Color tint = renderers.Length > 0 ? renderers[0].material.color : Color.gray;
+            for (int i = 0; i < 5; i++)
+            {
+                GameObject chunk = fragmentPrefab != null ? Instantiate(fragmentPrefab) : GameObject.CreatePrimitive(PrimitiveType.Cube);
+                chunk.name = "Smash fragment";
+                chunk.transform.position = item.visual.transform.position + new Vector3(Random.Range(-.2f, .2f), .3f, 0);
+                chunk.transform.localScale = Vector3.one * Random.Range(.12f, .24f);
+                Renderer r = chunk.GetComponentInChildren<Renderer>();
+                if (r != null) r.material.color = tint;
+                Rigidbody body = chunk.AddComponent<Rigidbody>();
+                body.AddForce(new Vector3(Random.Range(-2f, 2f), Random.Range(2f, 5f), Random.Range(-1f, 1f)), ForceMode.Impulse);
+                Destroy(chunk, .8f);
+            }
+            Destroy(item.visual);
+            item.visual = null;
+        }
+
+        private void RegisterMiss(MovingItem item)
+        {
+            MarkMiss(item);
+            combo = 0;
+            LoseHeart(ResultKind.Miss);
+        }
+
+        private static void MarkMiss(MovingItem item)
+        {
+            if (item.visual == null) return;
+            foreach (Renderer renderer in item.visual.GetComponentsInChildren<Renderer>())
+                if (renderer.material.HasProperty("_BaseColor"))
+                    renderer.material.color *= .48f;
+        }
+
+        private void LoseHeart(ResultKind result)
+        {
+            heartsRemaining = Mathf.Max(0, heartsRemaining - 1);
+            ShowFeedback(result == ResultKind.Overcharge ? "OVERCHARGE" : "MISS",
+                new Color(1f, .35f, .31f), 1.25, result);
+            UpdateHud();
+            if (heartsRemaining != 0) return;
+            gameOver = true;
+            if (music != null) music.Stop();
+            if (holding) BeginHammerDrop(Now);
+            holding = false;
+            if (chargeElectricity != null) chargeElectricity.Stop();
+            if (finalScoreText != null) finalScoreText.text = $"ĐIỂM: {score:N0}\nNHẤN / CHẠM ĐỂ CHƠI LẠI";
+            if (feedbackText != null) feedbackText.text = "";
+            if (gameOverPanel != null) gameOverPanel.SetActive(true);
+        }
+
+        private void ShowFeedback(string message, Color tint, double seconds, ResultKind result = ResultKind.None)
+        {
+            if (feedbackText != null)
+            {
+                feedbackText.text = message;
+                feedbackText.color = tint;
+            }
+            feedbackUntilDsp = Now + seconds;
+            SetResultKind(result);
+        }
+
+        private void SetResultKind(ResultKind result)
+        {
+            if (activeResult == result) return;
+            activeResult = result;
+            if (resultTabs == null || resultLabels == null) return;
+            Color[] colors = {
+                new Color(1f, .35f, .31f), new Color(1f, .65f, .27f),
+                new Color(1f, .83f, .4f), new Color(.68f, 1f, .46f),
+                new Color(1f, .37f, .75f)
+            };
+            for (int i = 0; i < resultTabs.Length && i < resultLabels.Length; i++)
+            {
+                bool selected = i == (int)result;
+                if (resultTabs[i] != null)
+                    resultTabs[i].color = selected
+                        ? new Color(colors[i].r, colors[i].g, colors[i].b, .36f)
+                        : new Color(.09f, .11f, .13f, .82f);
+                if (resultLabels[i] != null)
+                    resultLabels[i].color = selected ? Color.white : new Color(.8f, .82f, .81f, .8f);
+            }
+        }
+
+        private void UpdateHud()
+        {
+            if (scoreText != null) scoreText.text = $"SCORE  {score:N0}";
+            if (comboText != null) comboText.text = $"COMBO {combo}   ×{ComboMultiplier():0.0}";
+            if (hearts != null)
+                for (int i = 0; i < hearts.Length; i++)
+                    if (hearts[i] != null) hearts[i].color = i < heartsRemaining
+                        ? new Color(1f, .21f, .24f) : new Color(.34f, .25f, .24f);
+        }
+
+        private float ChargeProgress(double heldSeconds)
+        {
+            return Mathf.Clamp01((float)(heldSeconds / (travelBeats * BeatSeconds)));
+        }
+
+        private void BeginHammerDrop(double now)
+        {
+            hammerReleaseAngle = HammerAngleForCharge(ChargeProgress(now - holdDsp));
+            hammerDropStartDsp = now;
+        }
+
+        private float HammerAngleForCharge(float chargeProgress)
+        {
+            // Upright at half charge, almost horizontal behind the pivot at 85%.
+            if (chargeProgress <= .5f)
+                return Mathf.Lerp(hammerRestAngle, 90f, chargeProgress * 2f);
+            if (chargeProgress <= .85f)
+                return Mathf.Lerp(90f, 170f, (chargeProgress - .5f) / .35f);
+            return Mathf.Lerp(170f, hammerMaxRaiseAngle, (chargeProgress - .85f) / .15f);
+        }
+
+        private void UpdateHammerPose(double now, float chargeProgress)
+        {
+            if (hammerPivot == null) return;
+            float angle = hammerRestAngle;
+            if (holding)
+            {
+                // Share the bar's full range so short charges lift less for soft items.
+                angle = HammerAngleForCharge(chargeProgress);
+            }
+            else if (hammerDropStartDsp >= 0)
+            {
+                float progress = Mathf.Clamp01((float)((now - hammerDropStartDsp) / Mathf.Max(.02f, hammerDropSeconds)));
+                angle = Mathf.Lerp(hammerReleaseAngle, hammerRestAngle, progress * progress);
+                if (progress >= 1f) hammerDropStartDsp = -1;
+            }
+            hammerPivot.localRotation = Quaternion.Euler(0, 0, angle);
+        }
+
+        private void UpdateVisuals(double now)
+        {
+            if (now > feedbackUntilDsp)
+            {
+                if (feedbackText != null) feedbackText.text = "";
+                SetResultKind(ResultKind.None);
+            }
+            MovingItem target = FirstUnresolved();
+            int kind = target != null ? target.kind : KindOf(nextSpawnIndex);
+            float t1 = (float)(chargeBeats[kind] * BeatSeconds);
+            float circleT2 = (float)((travelBeats - chargeBeats[kind]) * BeatSeconds);
+            float itemAge = target != null ? (float)(now - target.spawnDsp) : 0f;
+            float barSeconds = travelBeats * (float)BeatSeconds;
+            if (movingCircleRing != null)
+            {
+                float circleProgress = circleT2 > 0f ? Mathf.Clamp01(itemAge / circleT2) : 1f;
+                // The yellow ring starts on T2 and finishes on the fixed 0 ring.
+                float diameter = Mathf.Lerp(OuterTimingDiameter, ZeroTimingDiameter, circleProgress);
+                movingCircleRing.sizeDelta = new Vector2(diameter, diameter);
+            }
+            if (timingPulseRing != null && timingPulseStartDsp >= 0)
+            {
+                float elapsed = (float)(now - timingPulseStartDsp);
+                if (elapsed >= TimingPulseDuration)
+                {
+                    timingPulseRing.enabled = false;
+                    timingPulseStartDsp = -1;
+                }
+                else
+                {
+                    float progress = Mathf.Clamp01(elapsed / TimingPulseDuration);
+                    float diameter = Mathf.Lerp(ZeroTimingDiameter, TimingPulseEndDiameter,
+                        Mathf.SmoothStep(0f, 1f, progress));
+                    timingPulseRing.rectTransform.sizeDelta = new Vector2(diameter, diameter);
+                    float fade = 1f - progress;
+                    timingPulseRing.color = new Color(1f, .97f, .62f, .95f * fade);
+                }
+            }
+            float hold = holding ? (float)(now - holdDsp) : 0f;
+            float chargeProgress = ChargeProgress(hold);
+            if (barFill != null) barFill.sizeDelta = new Vector2(BarWidth * chargeProgress, barFill.sizeDelta.y);
+            if (minMarker != null) minMarker.anchoredPosition = new Vector2(BarWidth * (t1 * minHitRatio) / barSeconds, 0);
+            if (perfectMarker != null) perfectMarker.anchoredPosition = new Vector2(BarWidth * t1 / barSeconds, 0);
+            if (perfectMarker != null) perfectMarker.sizeDelta = new Vector2(BarWidth * 2f * toleranceSeconds / barSeconds, 53f);
+            if (perfectLabel != null) perfectLabel.rectTransform.anchoredPosition = new Vector2(235f + BarWidth * t1 / barSeconds, 137f);
+            if (overMarker != null) overMarker.anchoredPosition = new Vector2(BarWidth * (t1 + overchargeMarginSeconds) / barSeconds, 0);
+            if (hintText != null) hintText.text = kind == 0 ? "MỀM  •  0.8 BEAT" : kind == 1 ? "TRUNG BÌNH  •  1.4 BEAT" : "CỨNG  •  2 BEAT";
+            UpdateHammerPose(now, chargeProgress);
+            if (motorWheel != null)
+                motorWheel.Rotate(0, 0, Time.deltaTime * (holding ? 400f : 80f), Space.Self);
+            if (capacitorLamp != null)
+            {
+                float scale = .08f + (holding ? Mathf.Clamp01(hold / t1) * .82f : 0f);
+                capacitorLamp.localScale = new Vector3(capacitorLamp.localScale.x, scale, capacitorLamp.localScale.z);
+            }
+            if (capacitorLeds != null)
+                for (int i = 0; i < capacitorLeds.Length; i++)
+                    if (capacitorLeds[i] != null)
+                        capacitorLeds[i].gameObject.SetActive(holding && hold / t1 >= (i + 1f) / capacitorLeds.Length);
+            if (chargeElectricity != null)
+            {
+                float assignedChargeTime = (float)(chargeBeats[KindOf(assignedIndex)] * BeatSeconds);
+                chargeElectricity.SetCharge(holding && !gameOver, hold / assignedChargeTime, hold);
+            }
+            if (beltSlats != null)
+            {
+                foreach (Transform slat in beltSlats)
+                {
+                    if (slat == null) continue;
+                    float x = slat.localPosition.x - Time.deltaTime * 2f;
+                    if (x < -5.2f) x += 14f;
+                    slat.localPosition = new Vector3(x, slat.localPosition.y, slat.localPosition.z);
+                }
+            }
+            overFlash = Mathf.Max(0, overFlash - Time.deltaTime);
+            if (barFill != null)
+            {
+                Image image = barFill.GetComponent<Image>();
+                if (image != null) image.color = overFlash > 0 && Mathf.FloorToInt(overFlash * 15f) % 2 == 0
+                    ? new Color(1f, .2f, .17f) : new Color(.16f, .75f, 1f);
+            }
+        }
+
+        private static bool PressedThisFrame()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
+                   (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame) ||
+                   (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame);
+#else
+            return Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began;
+#endif
+        }
+
+        private static bool ReleasedThisFrame()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return (Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame) ||
+                   (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasReleasedThisFrame) ||
+                   (Keyboard.current != null && Keyboard.current.spaceKey.wasReleasedThisFrame);
+#else
+            return Input.GetMouseButtonUp(0) || Input.GetKeyUp(KeyCode.Space) || Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Ended;
+#endif
+        }
+
+        private static AudioClip MakeTone(string name, float frequency, float seconds, float volume)
+        {
+            const int sampleRate = 22050;
+            int count = Mathf.CeilToInt(seconds * sampleRate);
+            float[] data = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float fade = 1f - (float)i / count;
+                data[i] = Mathf.Sin(i * 2f * Mathf.PI * frequency / sampleRate) * fade * volume;
+            }
+            AudioClip clip = AudioClip.Create(name, count, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+    }
+}

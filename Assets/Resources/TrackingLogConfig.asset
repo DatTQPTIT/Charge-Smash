@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 907b0a8abb61ad6741e21eedab54b954, type: 3}
+  m_Name: TrackingLogConfig
+  m_EditorClassIdentifier: TrackingLogSDK.Runtime::TrackingLogSDK.TrackingConfigAsset
+  EndpointUrl: https://bigame.ezwork.vn/logs
+  ApiKey: 
+  ApiKeyHeader: X-API-Key
+  BearerToken: 
+  CustomHeaders: []
+  RequestTimeoutSeconds: 10
+  GameId: ChargeSmash_Physics
+  GameVersion: 4.0.0
+  BuildId: Build_20261203_Arcade4
+  PlatformOverride: 
+  BrowserOverride: 
+  Collection: 
+  SessionAction: session_track
+  LevelAction: level_track
+  SessionCollection: session_track
+  LevelCollection: level_track
+  IncludeCollectionField: 1
+  IncludeActionField: 1
+  IncludeUserField: 1
+  PayloadFormat: 0
+  WrappedDataField: data
+  AutoGenerateAnonymousUserId: 1
+  InProgressIntervalSeconds: 5
+  InProgressDeltaEventsOnly: 1
+  AutoStartSession: 1
+  AutoPauseOnFocusLost: 1
+  AutoLogPauseEvents: 0
+  PersistAttemptCounts: 1
+  MaxQueueSize: 500
+  MaxRetryCount: 5
+  InitialRetryDelaySeconds: 2
+  EnableOfflinePersistence: 1
+  OfflineQueueFilePath: 
+  EnableHttpTransport: 1
+  EnableConsoleTransport: 0
+  EnableFileTransport: 0
+  LogFilePath: 
+  KeepRecentHistoryCount: 100

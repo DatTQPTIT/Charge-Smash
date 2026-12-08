@@ -1,0 +1,512 @@
+{
+  "levelId": "level_01",
+  "levelName": "Như Một Người Rưng",
+  "difficulty": "Normal",
+  "audioTrack": "Audio/Tracks/level_01",
+  "bpm": 134,
+  "offsetMs": 421,
+  "maxHearts": 3,
+  "travelTimeBeats": 3,
+  "physicsConfig": {
+    "sourceVoltage": 5,
+    "resistance": 1000,
+    "capacitance": 0.001,
+    "tau": 1,
+    "overchargeMarginSec": 0.35,
+    "overchargeLockBeats": 1.2
+  },
+  "scoringConfig": {
+    "baseScore": 100,
+    "toleranceSec": 0.1,
+    "minHitRatio": 0.7,
+    "comboBonus": 0.1,
+    "comboCap": 2
+  },
+  "chart": [
+    {
+      "id": 1,
+      "type": "soft",
+      "hitBeat": 12
+    },
+    {
+      "id": 2,
+      "type": "soft",
+      "hitBeat": 18
+    },
+    {
+      "id": 3,
+      "type": "soft",
+      "hitBeat": 26
+    },
+    {
+      "id": 4,
+      "type": "hard",
+      "hitBeat": 31
+    },
+    {
+      "id": 5,
+      "type": "soft",
+      "hitBeat": 36
+    },
+    {
+      "id": 6,
+      "type": "soft",
+      "hitBeat": 41
+    },
+    {
+      "id": 7,
+      "type": "soft",
+      "hitBeat": 45
+    },
+    {
+      "id": 8,
+      "type": "hard",
+      "hitBeat": 49
+    },
+    {
+      "id": 9,
+      "type": "soft",
+      "hitBeat": 53
+    },
+    {
+      "id": 10,
+      "type": "medium",
+      "hitBeat": 57
+    },
+    {
+      "id": 11,
+      "type": "medium",
+      "hitBeat": 62
+    },
+    {
+      "id": 12,
+      "type": "medium",
+      "hitBeat": 67
+    },
+    {
+      "id": 13,
+      "type": "hard",
+      "hitBeat": 70
+    },
+    {
+      "id": 14,
+      "type": "medium",
+      "hitBeat": 74
+    },
+    {
+      "id": 15,
+      "type": "soft",
+      "hitBeat": 77
+    },
+    {
+      "id": 16,
+      "type": "medium",
+      "hitBeat": 80
+    },
+    {
+      "id": 17,
+      "type": "medium",
+      "hitBeat": 83
+    },
+    {
+      "id": 18,
+      "type": "hard",
+      "hitBeat": 86
+    },
+    {
+      "id": 19,
+      "type": "soft",
+      "hitBeat": 89
+    },
+    {
+      "id": 20,
+      "type": "soft",
+      "hitBeat": 92
+    },
+    {
+      "id": 21,
+      "type": "hard",
+      "hitBeat": 96
+    },
+    {
+      "id": 22,
+      "type": "hard",
+      "hitBeat": 102
+    },
+    {
+      "id": 23,
+      "type": "soft",
+      "hitBeat": 106
+    },
+    {
+      "id": 24,
+      "type": "hard",
+      "hitBeat": 110
+    },
+    {
+      "id": 25,
+      "type": "medium",
+      "hitBeat": 114
+    },
+    {
+      "id": 26,
+      "type": "hard",
+      "hitBeat": 118
+    },
+    {
+      "id": 27,
+      "type": "hard",
+      "hitBeat": 122
+    },
+    {
+      "id": 28,
+      "type": "soft",
+      "hitBeat": 125
+    },
+    {
+      "id": 29,
+      "type": "medium",
+      "hitBeat": 128
+    },
+    {
+      "id": 30,
+      "type": "medium",
+      "hitBeat": 131
+    },
+    {
+      "id": 31,
+      "type": "hard",
+      "hitBeat": 134
+    },
+    {
+      "id": 32,
+      "type": "medium",
+      "hitBeat": 139
+    },
+    {
+      "id": 33,
+      "type": "hard",
+      "hitBeat": 142
+    },
+    {
+      "id": 34,
+      "type": "soft",
+      "hitBeat": 145
+    },
+    {
+      "id": 35,
+      "type": "medium",
+      "hitBeat": 148
+    },
+    {
+      "id": 36,
+      "type": "soft",
+      "hitBeat": 151
+    },
+    {
+      "id": 37,
+      "type": "hard",
+      "hitBeat": 154
+    },
+    {
+      "id": 38,
+      "type": "medium",
+      "hitBeat": 157
+    },
+    {
+      "id": 39,
+      "type": "hard",
+      "hitBeat": 160
+    },
+    {
+      "id": 40,
+      "type": "medium",
+      "hitBeat": 163
+    },
+    {
+      "id": 41,
+      "type": "hard",
+      "hitBeat": 166
+    },
+    {
+      "id": 42,
+      "type": "soft",
+      "hitBeat": 169
+    },
+    {
+      "id": 43,
+      "type": "soft",
+      "hitBeat": 172
+    },
+    {
+      "id": 44,
+      "type": "medium",
+      "hitBeat": 176
+    },
+    {
+      "id": 45,
+      "type": "medium",
+      "hitBeat": 179
+    },
+    {
+      "id": 46,
+      "type": "hard",
+      "hitBeat": 182
+    },
+    {
+      "id": 47,
+      "type": "medium",
+      "hitBeat": 185
+    },
+    {
+      "id": 48,
+      "type": "hard",
+      "hitBeat": 190
+    },
+    {
+      "id": 49,
+      "type": "medium",
+      "hitBeat": 194
+    },
+    {
+      "id": 50,
+      "type": "hard",
+      "hitBeat": 198
+    },
+    {
+      "id": 51,
+      "type": "soft",
+      "hitBeat": 202
+    },
+    {
+      "id": 52,
+      "type": "soft",
+      "hitBeat": 205
+    },
+    {
+      "id": 53,
+      "type": "medium",
+      "hitBeat": 208
+    },
+    {
+      "id": 54,
+      "type": "medium",
+      "hitBeat": 211
+    },
+    {
+      "id": 55,
+      "type": "hard",
+      "hitBeat": 214
+    },
+    {
+      "id": 56,
+      "type": "soft",
+      "hitBeat": 217
+    },
+    {
+      "id": 57,
+      "type": "medium",
+      "hitBeat": 220
+    },
+    {
+      "id": 58,
+      "type": "hard",
+      "hitBeat": 224
+    },
+    {
+      "id": 59,
+      "type": "soft",
+      "hitBeat": 231
+    },
+    {
+      "id": 60,
+      "type": "medium",
+      "hitBeat": 235
+    },
+    {
+      "id": 61,
+      "type": "medium",
+      "hitBeat": 240
+    },
+    {
+      "id": 62,
+      "type": "medium",
+      "hitBeat": 243
+    },
+    {
+      "id": 63,
+      "type": "soft",
+      "hitBeat": 247
+    },
+    {
+      "id": 64,
+      "type": "soft",
+      "hitBeat": 250
+    },
+    {
+      "id": 65,
+      "type": "hard",
+      "hitBeat": 254
+    },
+    {
+      "id": 66,
+      "type": "soft",
+      "hitBeat": 258
+    },
+    {
+      "id": 67,
+      "type": "soft",
+      "hitBeat": 262
+    },
+    {
+      "id": 68,
+      "type": "soft",
+      "hitBeat": 266
+    },
+    {
+      "id": 69,
+      "type": "medium",
+      "hitBeat": 270
+    },
+    {
+      "id": 70,
+      "type": "soft",
+      "hitBeat": 274
+    },
+    {
+      "id": 71,
+      "type": "hard",
+      "hitBeat": 278
+    },
+    {
+      "id": 72,
+      "type": "medium",
+      "hitBeat": 282
+    },
+    {
+      "id": 73,
+      "type": "hard",
+      "hitBeat": 286
+    },
+    {
+      "id": 74,
+      "type": "hard",
+      "hitBeat": 290
+    },
+    {
+      "id": 75,
+      "type": "soft",
+      "hitBeat": 293
+    },
+    {
+      "id": 76,
+      "type": "medium",
+      "hitBeat": 296
+    },
+    {
+      "id": 77,
+      "type": "medium",
+      "hitBeat": 299
+    },
+    {
+      "id": 78,
+      "type": "hard",
+      "hitBeat": 302
+    },
+    {
+      "id": 79,
+      "type": "medium",
+      "hitBeat": 307
+    },
+    {
+      "id": 80,
+      "type": "hard",
+      "hitBeat": 310
+    },
+    {
+      "id": 81,
+      "type": "medium",
+      "hitBeat": 313
+    },
+    {
+      "id": 82,
+      "type": "soft",
+      "hitBeat": 316
+    },
+    {
+      "id": 83,
+      "type": "hard",
+      "hitBeat": 320
+    },
+    {
+      "id": 84,
+      "type": "soft",
+      "hitBeat": 326
+    },
+    {
+      "id": 85,
+      "type": "medium",
+      "hitBeat": 330
+    },
+    {
+      "id": 86,
+      "type": "soft",
+      "hitBeat": 334
+    },
+    {
+      "id": 87,
+      "type": "medium",
+      "hitBeat": 338
+    },
+    {
+      "id": 88,
+      "type": "medium",
+      "hitBeat": 342
+    },
+    {
+      "id": 89,
+      "type": "soft",
+      "hitBeat": 348
+    },
+    {
+      "id": 90,
+      "type": "soft",
+      "hitBeat": 354
+    },
+    {
+      "id": 91,
+      "type": "soft",
+      "hitBeat": 361
+    },
+    {
+      "id": 92,
+      "type": "hard",
+      "hitBeat": 368
+    },
+    {
+      "id": 93,
+      "type": "soft",
+      "hitBeat": 374
+    },
+    {
+      "id": 94,
+      "type": "soft",
+      "hitBeat": 382
+    }
+  ],
+  "editor": {
+    "tool": "Charge & Smash Level Chart Tool v2",
+    "audioFile": "Như Một Người Rưng.mp3",
+    "audioDurationSec": 177.313,
+    "beatsPerBar": 4,
+    "downbeatBeat": 2,
+    "detectedBpm": 87.95,
+    "generator": {
+      "density": 0.5,
+      "bufferBeats": 0.5,
+      "grid": 1,
+      "seed": 1
+    },
+    "exportedAt": "2026-11-20T09:55:46.177Z"
+  }
+}
