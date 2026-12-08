@@ -19,7 +19,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
     //  * Objects: Cam 30 % / Bo 50 % / Gach 70 % / Pin Vang (FEVER 8 s) / Tu Bang (SLOW-MO 6 s) / Pin No (dodge it).
     //  * The schedule comes from ArcadeDirector: pattern library + golden invariant + dynamic intensity.
     // ======================================================================================
-    public sealed class ArcadeGame : MonoBehaviour
+    public sealed partial class ArcadeGame : MonoBehaviour
     {
         // ---- scene references (copied from the 3D scene by the Arcade scene builder) ----
         [Header("Scene references")]
@@ -141,6 +141,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             public GameObject visual;
             public Text tag;
             public bool resolved, cracked, passed;
+            public double born;
+            public Vector3 baseScale = Vector3.one;
+            public float zoom = 1f;
         }
 
         private sealed class Popup
@@ -172,9 +175,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private Material templateMaterial;
 
         private AudioSource sfx, chargeHum;
-        private AudioClip humClip, weakClip, overClip, whiffClip, dodgeClip, feverClip, freezeClip, blastClip, hitClip;
-        private readonly AudioClip[] dingClips = new AudioClip[3];
-        private readonly AudioClip[] impactClips = new AudioClip[3];
+        // all sound clips are synthesised by ArcadeAudio
 
         private Renderer zoneRenderer;
         private Color zoneBaseColor, zoneBaseEmission;
@@ -202,25 +203,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
             chargeHum = gameObject.AddComponent<AudioSource>();
-            humClip = MakeLoopTone("Charge hum", 220f, .5f, .5f);
-            chargeHum.clip = humClip;
+            // the charging buzz clip is assigned by ArcadeAudio once it has been synthesised
             chargeHum.loop = true;
             chargeHum.playOnAwake = false;
             chargeHum.volume = 0f;
-            hitClip = MakeTone("Impact", 110f, .12f, .2f);
-            dingClips[0] = MakeTone("Ding 30", 880f, .16f, .3f);
-            dingClips[1] = MakeTone("Ding 50", 1108f, .16f, .3f);
-            dingClips[2] = MakeTone("Ding 70", 1318f, .2f, .3f);
-            impactClips[0] = MakeTone("Impact soft", 190f, .10f, .3f);
-            impactClips[1] = MakeTone("Impact medium", 140f, .13f, .34f);
-            impactClips[2] = MakeTone("Impact hard", 90f, .2f, .42f);
-            weakClip = MakeTone("Weak hit", 65f, .08f, .25f);
-            overClip = MakeTone("Overcharge", 95f, .4f, .32f);
-            whiffClip = MakeTone("Whiff", 420f, .06f, .08f);
-            dodgeClip = MakeTone("Dodge", 1568f, .14f, .25f);
-            feverClip = MakeTone("Fever", 660f, .35f, .3f);
-            freezeClip = MakeTone("Freeze", 1900f, .3f, .22f);
-            blastClip = MakeTone("Blast", 60f, .5f, .45f);
+            // (the old sine-wave beeps were removed: see ArcadeAudio)
 
             cam = Camera.main;
             if (cam != null) cameraBasePosition = cam.transform.position;
@@ -245,11 +232,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 }
 
             BuildHud();
+            InitExtras();
             RestartRound();
+            AfterStartExtras();
         }
 
         public void RestartRound()
         {
+            ResetExtras();
             foreach (MovingItem item in items) DestroyItem(item);
             items.Clear();
             foreach (Popup p in popups) if (p.text != null) Destroy(p.text.gameObject);
@@ -308,17 +298,35 @@ namespace ChargeAndSmash.ThreeD.Arcade
             stats.visibleTimeSum = stats.visibleTime = 0;
         }
 
-        private void Update()
+private void Update()
         {
             double now = Now;
+
+            // Main menu / tutorial: the machine idles behind the menu. In tutorial practice pages the player may charge and smash for real.
+            if (holdForMenu)
+            {
+                startAt = now + startDelaySeconds;
+                if (practiceMode)
+                {
+                    UpdateInput(now);
+                    UpdatePhase(now, Time.deltaTime);
+                }
+                UpdateVisuals(now);
+                prevDebugCharge = debugChargeHeld;
+                return;
+            }
+
             if (gameOver)
             {
                 UpdateHammerPose(now);
                 UpdateFeel(now);
+                if (EscapePressed()) { ReturnToMenu(); return; }
                 if (now > gameOverAt + .7 && AnyRestartPressed()) RestartRound();
                 prevDebugCharge = debugChargeHeld;
                 return;
             }
+
+            if (EscapePressed()) { ReturnToMenu(); return; }
 
             if (now < startAt)
             {
@@ -338,9 +346,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 return;
             }
 
-            // Slow-mo only slows the belt (and the schedule). Charging, the clock and the buff timers keep real time.
-            float beltScale = FreezeActive ? freezeSpeed : 1f;
-            songBeat += dt * beltScale / Crotchet;
+            // Slow-mo slows the belt (and the schedule), fever speeds it up. Charging, the clock and the buff timers keep real time.
+            songBeat += dt * BeltScale / Crotchet;
             director.Update(dt, songBeat);
             DrainDirectorRemovals();
             SpawnDueItems();
@@ -365,6 +372,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             gameOver = true;
             gameOverAt = now;
+            PlaySfx(ArcadeAudio.Id.GameOver);
             phase = Phase.Idle;
             foreach (MovingItem item in items) DestroyItem(item);
             items.Clear();
@@ -380,7 +388,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 $"FEVER: {stats.fevers} lần ({stats.feverHits} quả vàng)   SLOW-MO: {stats.freezes} lần   QUÁ NHIỆT: {stats.overheats}\n" +
                 $"MẬT ĐỘ: {total} vật   đồng thời min {stats.minVisible} / max {stats.maxVisible} / TB {stats.AvgVisible:0.0}\n" +
                 "BẤM F / J HOẶC CLICK ĐỂ CHƠI LẠI";
-            if (finalScoreText != null) finalScoreText.text = result;
+            if (finalScoreText != null) finalScoreText.text = result + "   |   ESC: MENU";
             if (feedbackText != null) feedbackText.text = "";
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
             ArcadeTracking.EndRun(this, "complete");
@@ -426,6 +434,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             go.name = $"{(s.isFrenzyBonus ? "Fever gold" : "Item")} {s.id} - {spec.type}";
 
             MovingItem item = new MovingItem { sched = s, spec = spec, visual = go };
+            item.born = Now;
+            item.baseScale = go.transform.localScale;
             if (!s.isFrenzyBonus && showEnergyTags && tagRoot != null)
             {
                 Text tag = MakeText(tagRoot, "Tag", Vector2.zero, new Vector2(140f, 64f), 26, TextAnchor.MiddleCenter, Color.white, hudFont, true);
@@ -450,7 +460,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
         private float ItemX(MovingItem item) => HammerX + (float)(item.sched.hitBeat - songBeat) * UnitsPerBeat;
 
-        private void UpdateItems(double now)
+private void UpdateItems(double now)
         {
             for (int i = items.Count - 1; i >= 0; i--)
             {
@@ -459,14 +469,23 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 if (item.visual != null)
                 {
                     item.visual.transform.position = new Vector3(x, ObjectY, 0);
+                    // pop-in when it appears on the belt, and a small swell while it sits in the strike zone
+                    float pop = EaseOutBack(Mathf.Clamp01((float)((now - item.born) / .35)));
+                    bool inZone = !item.passed && !item.resolved && Mathf.Abs(x - HammerX) <= strikeHalfWidth;
+                    item.zoom = Mathf.MoveTowards(item.zoom, inZone ? 1.07f : 1f, Time.deltaTime * 1.2f);
+                    float k = pop * item.zoom;
                     if (item.spec.isHazard)
                     {
                         // the bomb breathes: a clear "do not touch" cue
                         float p = 1f + .06f * Mathf.Sin((float)now * 11f);
-                        item.visual.transform.localScale = new Vector3(p, p, p);
+                        item.visual.transform.localScale = item.baseScale * (p * k);
                     }
-                    else if (item.sched.isFrenzyBonus || item.spec.isFrenzy)
-                        item.visual.transform.Rotate(0f, Time.deltaTime * 120f, 0f, Space.World);
+                    else
+                    {
+                        item.visual.transform.localScale = item.baseScale * k;
+                        if (item.sched.isFrenzyBonus || item.spec.isFrenzy)
+                            item.visual.transform.Rotate(0f, Time.deltaTime * 120f, 0f, Space.World);
+                    }
                 }
 
                 if (!item.resolved && !item.passed && x < HammerX - strikeHalfWidth)
@@ -502,7 +521,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 score += spec.baseScore;
                 stats.dodges++;
                 ArcadeTracking.ObjectPassed(item.sched, spec, "hazard_dodged", director.GetIntensity(), spec.baseScore);
-                Play(dodgeClip, 1f);
+                PlaySfx(ArcadeAudio.Id.Dodge);
                 SpawnPopup($"NÉ ĐƯỢC! +{spec.baseScore}", new Vector3(HammerX, ObjectY, 0f), 1);
                 ShowFeedback($"NÉ PIN NỔ!  +{spec.baseScore}", new Color(.75f, .55f, 1f), 1.0);
                 UpdateHud();
@@ -529,7 +548,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             string text = reference + .0005f >= need
                 ? "BỎ QUA CHIẾN THUẬT! ĐÃ SẴN SÀNG ĐẬP VẬT LỚN."
                 : "BỎ QUA CHIẾN THUẬT! ĐANG NẠP CHO VẬT LỚN.";
-            Play(dodgeClip, .8f);
+            PlaySfx(ArcadeAudio.Id.Skip);
             ShowFeedback(text, new Color(1f, .87f, .3f), 1.6);
         }
 
@@ -579,7 +598,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             heldSeconds = fullTimer = 0f;
             if (chargeElectricity != null) chargeElectricity.Stop();
             if (feverText != null) feverText.transform.parent.gameObject.SetActive(true);
-            Play(feverClip, 1f);
+            PlaySfx(ArcadeAudio.Id.FeverStart);
             AddShake(.12f);
             flashAlpha = Mathf.Max(flashAlpha, .3f);
             ShowFeedback("FEVER FRENZY!  GÕ J LIÊN TỤC!", new Color(1f, .62f, .15f), 2.0);
@@ -588,6 +607,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private void OnFeverEnded()
         {
             ArcadeTracking.FeverEnd(feverSeconds, feverHitsThisFever);
+            PlaySfx(ArcadeAudio.Id.FeverEnd);
             hammerEnergy = 0f;
             energy = 0f;
             phase = Phase.Idle;
@@ -601,7 +621,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             wasFreeze = true;
             stats.freezes++;
             ArcadeTracking.FreezeStart(freezeSeconds);
-            Play(freezeClip, 1f);
+            PlaySfx(ArcadeAudio.Id.FreezeStart);
             flashAlpha = Mathf.Max(flashAlpha, .2f);
             ShowFeedback($"TỤ BĂNG!  SLOW-MO {freezeSeconds:0}s", new Color(.45f, .9f, 1f), 1.8);
         }
@@ -662,7 +682,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                         if (tier <= lastThresholdTier) continue;
                         if (Percent(energy) + energyForgivenessPercent < Mathf.RoundToInt(Thresholds[tier] * 100f)) continue;
                         lastThresholdTier = tier;
-                        Play(dingClips[tier], 1f);
+                        PlayTickSfx(tier);
                     }
 
                     // thermal overcharge: sitting at 100 % for too long blows the capacitor
@@ -706,6 +726,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             hammerEnergy = energy;
             fullTimer = 0f;
             phase = Phase.Transferring;
+            PlayTransferSfx(energy);
             transferStart = now;
             ShowFeedback($"BÚA {Percent(hammerEnergy)}%  •  BẤM J ĐỂ ĐẬP", new Color(.68f, 1f, .46f), 1.6);
         }
@@ -731,8 +752,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             combo = 0;
             overFlash = .7f;
             pendingTarget = null;
-            Play(overClip, 1f);
+            if (!suppressOverloadSfx) PlaySfx(ArcadeAudio.Id.Overload);
             AddShake(.16f);
+            OnExplosionFx(capacitorLamp != null ? capacitorLamp.position : new Vector3(HammerX, ObjectY, 0f), false);
             if (chargeElectricity != null) chargeElectricity.Stop();
             if (overchargeEffectPrefab != null)
             {
@@ -746,6 +768,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             dropFromAngle = HammerAngleNow(now);
             dropStart = now;
+            PlaySfx(ArcadeAudio.Id.Swing, .5f);
             phase = Phase.Dropping;
             // The target is chosen the moment J is pressed: what is under the hammer is what you hit.
             pendingTarget = FindClosestItem(strikeHalfWidth, false);
@@ -766,7 +789,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
             if (target == null)
             {
-                Play(whiffClip, 1f);
+                PlaySfx(ArcadeAudio.Id.Whiff);
                 reboundStrength = .35f;
                 ArcadeTracking.ComboLost(combo);
                 combo = 0;
@@ -784,10 +807,13 @@ namespace ChargeAndSmash.ThreeD.Arcade
             {
                 Vector3 pos = target.visual != null ? target.visual.transform.position : new Vector3(HammerX, ObjectY, 0f);
                 Smash(target);
+                suppressOverloadSfx = true; // the bomb has its own explosion sound
                 Paralyze(now);
+                suppressOverloadSfx = false;
                 stats.hazardHits++;
                 ArcadeTracking.Smash(target.sched, spec, stored, "hazard_hit", pendingBeatOffset, combo, 0, false);
-                Play(blastClip, 1f);
+                PlaySfx(ArcadeAudio.Id.Explosion);
+                OnExplosionFx(pos, true);
                 SpawnPopup("NỔ!", pos, 2);
                 ShowFeedback($"ĐẬP TRÚNG PIN NỔ!  NỔ TỤ  •  TÊ LIỆT {paralysisSeconds:0.0}s", new Color(1f, .35f, .31f), paralysisSeconds + .4);
                 return;
@@ -797,13 +823,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
             int need = Mathf.RoundToInt(spec.powerReq * 100f);
             if (have + energyForgivenessPercent < need)
             {
-                Play(weakClip, 1f);
+                PlaySfx(ArcadeAudio.Id.Weak);
                 reboundStrength = .5f;
                 AddShake(.05f);
                 Crack(target);
                 ArcadeTracking.ComboLost(combo);
                 combo = 0;
                 stats.weakHits++;
+                OnWeakFx(target.visual != null ? target.visual.transform.position : new Vector3(HammerX, ObjectY, 0f));
                 ArcadeTracking.Smash(target.sched, spec, stored, "weak_underkill", pendingBeatOffset, combo, 0, false);
                 ShowFeedback($"KHÔNG ĐỦ LỰC  {have}% < {need}%", new Color(1f, .65f, .27f), 1.3);
                 UpdateHud();
@@ -818,11 +845,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ArcadeTracking.Smash(target.sched, spec, stored, ArcadeTracking.SuccessResult(stored, spec.powerReq), pendingBeatOffset, combo, earned, false);
             int tier = Mathf.Clamp((int)spec.type, 0, 2);
             Vector3 hitPos = target.visual != null ? target.visual.transform.position : new Vector3(HammerX, ObjectY, 0f);
-            Play(impactClips[tier], 1f);
+            PlayHitSfx(spec.type);
             reboundStrength = 1f + tier * .3f;
             AddShake(.09f + tier * .09f);
             flashAlpha = Mathf.Max(flashAlpha, .12f + tier * .1f);
             SpawnPopup($"+{earned}", hitPos, tier);
+            OnSmashSuccessFx(hitPos, tier);
             Smash(target);
             ShowFeedback($"{spec.name}  +{earned}", new Color(.68f, 1f, .46f), 1.0);
             UpdateHud();
@@ -835,7 +863,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private void FeverSmash(double now)
         {
             feverSlamStart = now;
-            if (sfx != null && hitClip != null) sfx.PlayOneShot(hitClip, .6f);
+            PlaySfx(ArcadeAudio.Id.Swing, .55f);
             MovingItem target = FindClosestItem(feverReach, true);
             if (target == null) return;
 
@@ -846,9 +874,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
             stats.smashed++;
             stats.feverHits++;
             feverHitsThisFever++;
+            FeverZapSfx(feverHitsThisFever);
             ArcadeTracking.Smash(target.sched, target.spec, 1f, "perfect_smash", target.sched.hitBeat - songBeat, combo, earned, true);
             Vector3 pos = target.visual != null ? target.visual.transform.position : new Vector3(HammerX, ObjectY, 0f);
             SpawnPopup($"+{earned}", pos, 1);
+            OnFeverHitFx(pos);
             Smash(target);
             AddShake(.05f);
             if (feedbackText != null)
@@ -1008,6 +1038,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 if (old != null) Destroy(old.gameObject);
             }
             tickLabels.Clear();
+            tickMarks.Clear();
 
             // ---- vertical battery with 30 / 50 / 70 % marks ----
             RectTransform root = MakeRect(canvas.transform, "Battery HUD", Vector2.zero, Vector2.zero, new Vector2(95f, 410f), new Vector2(150f, 400f));
@@ -1022,7 +1053,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             for (int i = 0; i < 3; i++)
             {
                 float y = BatteryInnerBottom + Thresholds[i] * BatteryInnerHeight;
-                MakeImage(root, "Tick " + (i + 1), new Vector2(15f, y - 1.5f), new Vector2(120f, 3f), new Color(1f, 1f, 1f, .9f));
+                tickMarks.Add(MakeImage(root, "Tick " + (i + 1), new Vector2(15f, y - 1.5f), new Vector2(120f, 3f), new Color(1f, 1f, 1f, .9f)));
                 Text label = MakeText(root, "Tick label " + (i + 1), new Vector2(21f, y + 2f), new Vector2(116f, 22f), 17, TextAnchor.LowerLeft, Color.white, font, true);
                 label.text = $"{Mathf.RoundToInt(Thresholds[i] * 100f)}% {names[i]}";
                 tickLabels.Add(label);
@@ -1166,14 +1197,26 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
         private int DisplayPercent(float value) => value >= fullThreshold ? 100 : Percent(value);
 
-        private void UpdateHud()
+private void UpdateHud()
         {
-            if (scoreText != null) scoreText.text = $"SCORE  {score:N0}";
+            // the score text is animated (counts up) in UpdateExtras
             if (comboText != null) comboText.text = $"COMBO {combo}   ×{Multiplier:0.0}" + (Multiplier >= multiplierMax - .001f ? "  MAX" : "");
+            if (combo > lastComboForPulse)
+            {
+                comboPulse = 1f;
+                if (combo >= 5 && combo % 5 == 0 && juice != null) { juice.ComboMilestone(combo, Multiplier); MilestoneSfx(combo); }
+            }
+            lastComboForPulse = combo;
         }
 
-        private void ShowFeedback(string message, Color tint, double seconds)
+private void ShowFeedback(string message, Color tint, double seconds)
         {
+            // no percentages in the messages unless the player turned them on (or the tutorial needs them)
+            if (!PercentVisible && !string.IsNullOrEmpty(message) && message.Contains("%"))
+            {
+                if (message.Contains("<")) message = "KHÔNG ĐỦ LỰC  •  SẠC LÂU HƠN!";
+                else if (message.Contains("J")) message = "BÚA SẴN SÀNG  •  BẤM J ĐỂ ĐẬP";
+            }
             if (feedbackText != null)
             {
                 feedbackText.text = message;
@@ -1256,7 +1299,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             }
         }
 
-        private void UpdateVisuals(double now)
+private void UpdateVisuals(double now)
         {
             if (now > feedbackUntil && feedbackText != null) feedbackText.text = "";
             float shown = DisplayedEnergy(now);
@@ -1268,7 +1311,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             UpdateHammerPose(now);
 
             bool flowing = phase == Phase.Charging || phase == Phase.Transferring;
-            float beltScale = FreezeActive ? freezeSpeed : 1f;
+            float beltScale = BeltScale;
             if (motorWheel != null)
                 motorWheel.Rotate(0, 0, Time.deltaTime * (flowing ? 400f : 80f) * beltScale, Space.Self);
             if (capacitorLamp != null)
@@ -1285,12 +1328,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 bool on = (phase == Phase.Transferring || phase == Phase.Armed) && !gameOver;
                 chargeElectricity.SetCharge(on, Mathf.Max(.45f, hammerEnergy), System.Math.Max(0.0, now - transferStart));
             }
-            if (beltSlats != null && began)
+            if (beltSlats != null && (began || holdForMenu))
             {
+                // the belt idles slowly behind the menu
+                float slatScale = holdForMenu ? .3f : beltScale;
                 foreach (Transform slat in beltSlats)
                 {
                     if (slat == null) continue;
-                    float x = slat.localPosition.x - Time.deltaTime * 2f * beltScale;
+                    float x = slat.localPosition.x - Time.deltaTime * 2f * slatScale;
                     if (x < -5.2f) x += 14f;
                     slat.localPosition = new Vector3(x, slat.localPosition.y, slat.localPosition.z);
                 }
@@ -1353,6 +1398,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private void UpdateBatteryHud(double now, float shown)
         {
             if (batteryFill == null) return;
+            ApplyPercentVisibility();
             batteryFill.sizeDelta = new Vector2(batteryFill.sizeDelta.x, BatteryInnerHeight * Mathf.Clamp01(shown));
 
             Color green = new Color(.25f, .88f, .38f);
@@ -1503,6 +1549,7 @@ private void SampleTelemetry(float dt)
 
         private void UpdateFeel(double now)
         {
+            UpdateExtras(now);
             float reference = FeverActive ? 1f
                 : phase == Phase.Charging ? energy
                 : (phase == Phase.Transferring || phase == Phase.Armed || phase == Phase.Dropping) ? hammerEnergy : 0f;
@@ -1510,7 +1557,7 @@ private void SampleTelemetry(float dt)
             foreach (MovingItem item in items)
             {
                 if (item.tag == null) continue;
-                bool show = showEnergyTags && !FeverActive && !item.resolved && item.visual != null && !item.passed;
+                bool show = PercentVisible && showEnergyTags && !FeverActive && !item.resolved && item.visual != null && !item.passed;
                 if (item.tag.gameObject.activeSelf != show) item.tag.gameObject.SetActive(show);
                 if (!show) continue;
                 float x = ItemX(item);
@@ -1561,6 +1608,7 @@ private void SampleTelemetry(float dt)
                 if (closest <= strikeHalfWidth) glow = 1f;
                 else if (closest < strikeHalfWidth + 2f) glow = .3f * (1f - (closest - strikeHalfWidth) / 2f);
                 if (FeverActive) glow = 0f;
+                zoneRenderer.enabled = !FeverActive; // no yellow ring in fever: the player can smash anywhere
                 float pulse = glow >= 1f ? .85f + .15f * Mathf.Sin((float)now * 24f) : 1f;
                 Material m = zoneRenderer.material;
                 m.SetColor("_BaseColor", Color.Lerp(zoneBaseColor, new Color(.55f, 1f, .45f, 1f), glow));
