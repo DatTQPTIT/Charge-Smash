@@ -229,6 +229,35 @@ namespace ChargeAndSmash.ThreeD.Arcade
             punch = Mathf.Max(punch, .55f + tier * .22f);
         }
 
+        /// <summary>Coloured droplets / chips (fruit juice, can foil, gem sparkle). power scales speed, size scales the droplets.</summary>
+        public void Splash(Vector3 pos, Color color, int count, float power, float size)
+        {
+            pos.z = -1.2f;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = Random.value * Mathf.PI * 2f;
+                float speed = Random.Range(2.2f, 7f) * power;
+                Vector3 v = new Vector3(Mathf.Cos(angle) * speed, Mathf.Abs(Mathf.Sin(angle)) * speed * .9f + 1.2f, Random.Range(-.5f, .5f));
+                Color c = Color.Lerp(color, Color.white, Random.Range(0f, .25f));
+                Emit(sparks, pos, v, c, Random.Range(.1f, .22f) * size, Random.Range(.35f, .75f));
+            }
+            Emit(glows, pos, Vector3.zero, new Color(color.r, color.g, color.b, .5f), 1.6f * power, .16f);
+            punch = Mathf.Max(punch, .12f);
+        }
+
+        public void Ring(Vector3 pos, Color color, float size)
+        {
+            pos.z = -1.2f;
+            Emit(rings, pos, Vector3.zero, color, size, .35f);
+        }
+
+        public void Dust(Vector3 pos, Color color)
+        {
+            pos.z = -1.2f;
+            for (int i = 0; i < 4; i++)
+                Emit(glows, pos + new Vector3(Random.Range(-.3f, .3f), 0f, 0f), new Vector3(Random.Range(-.8f, .8f), Random.Range(.3f, 1f), 0f), color, Random.Range(.4f, .7f), .5f);
+        }
+
         /// <summary>One golden object broken during fever: small and frequent.</summary>
         public void MiniHit(Vector3 pos)
         {

@@ -50,12 +50,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private bool wasFeverFx, wasFreezeFx;
         private ArcadeAudio audio;
         private bool suppressOverloadSfx;
+        private float riseDuration = ArcadeTiming.RiseMin; // how long the hammer takes to rise after the current discharge
         private ArcadeResult resultView;
 
         public bool PercentVisible => showPercentSetting || forcePercent;
         public bool IsInMenu => holdForMenu;
 
-        private float BeltScale => (FreezeActive ? freezeSpeed : 1f) * (FeverActive ? feverBeltSpeed : 1f);
+        // the belt starts slowly so the player can learn to read the capacitor, then speeds up (see ArcadeTiming.Pace)
+        private float BeltScale => (FreezeActive ? freezeSpeed : 1f) * (FeverActive ? feverBeltSpeed : 1f) * ArcadeTiming.Pace(sessionElapsed);
 
         // ================================================================ setup
         private void InitExtras()
@@ -248,13 +250,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 ArcadeObjectType type = types[i];
                 ArcadeObjectSpec spec = ArcadeSpecs.Get(type);
                 GameObject go;
-                bool usePrefab = (int)type <= 2 && itemPrefabs != null && itemPrefabs.Length > (int)type && itemPrefabs[(int)type] != null;
-                if (usePrefab) go = Instantiate(itemPrefabs[(int)type], new Vector3(ShowcaseX(i), ObjectY, 0f), Quaternion.identity, spawnedItemsRoot);
-                else
-                {
-                    go = BuildProceduralItem(type, false);
-                    go.transform.SetParent(spawnedItemsRoot, false);
-                }
+                go = BuildItemVisual(type, false, 0);
+                go.transform.SetParent(spawnedItemsRoot, false);
                 go.name = "Tutorial item - " + spec.type;
 
                 Color tint = spec.isHazard ? new Color(.85f, .6f, 1f)
@@ -410,43 +407,13 @@ namespace ChargeAndSmash.ThreeD.Arcade
             PlaySfx(tier <= 0 ? ArcadeAudio.Id.Tick0 : (tier == 1 ? ArcadeAudio.Id.Tick1 : ArcadeAudio.Id.Tick2));
         }
 
-        // every object has its own impact sound
-// every object has its own impact sound; the "ting" on top climbs with the streak (combo 1 -> 5, then stays at the top)
-        private void PlayHitSfx(ArcadeObjectType type)
-        {
-            if (!feedbackSounds || audio == null) return;
-            int t;
-            switch (type)
-            {
-                case ArcadeObjectType.Soft: t = 0; break;
-                case ArcadeObjectType.Medium: t = 1; break;
-                case ArcadeObjectType.Hard: t = 2; break;
-                case ArcadeObjectType.Frenzy: t = 3; break;
-                case ArcadeObjectType.Freeze: t = 4; break;
-                default: t = 2; break;
-            }
-            int level = Mathf.Clamp(combo, 1, 5) - 1;
-            audio.PlayHit(t, level, .85f + .03f * level);
-        }
-
-        // golden hits during fever climb a major scale, so mashing J plays a little riff
-// golden hits in fever follow the same streak ladder as normal hits
-        private void FeverZapSfx(int hits)
-        {
-            if (!feedbackSounds || audio == null) return;
-            int level = Mathf.Clamp(combo, 1, 5) - 1;
-            audio.PlayHit(3, level, .8f + .03f * level);
-        }
 
         private void PlayTransferSfx(float energyValue)
         {
             PlaySfx(ArcadeAudio.Id.Transfer, .8f, .85f + .5f * Mathf.Clamp01(energyValue));
         }
 
-        private void MilestoneSfx(int comboValue)
-        {
-            PlaySfx(ArcadeAudio.Id.Milestone, .8f, 1f + Mathf.Min(.2f, (comboValue / 5 - 1) * .025f));
-        }
+
 
         // ================================================================ misc helpers
         private static float EaseOutBack(float t)

@@ -22,7 +22,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             HitCam, HitCan, HitBrick, HitGold, HitIce, Explosion, Overload, Weak, Whiff, Swing, Dodge, Skip,
             Transfer, FeverStart, FeverEnd, FreezeStart, GameOver, UiHover, UiClick, UiStart, Milestone,
-            Tick0, Tick1, Tick2, CountTick, Go, Count
+            Tick0, Tick1, Tick2, CountTick, Go,
+            ItemFruitFail, ItemFruitHit, ItemCanFail, ItemCanHit, ItemGemFail, ItemGemHit, Trash, Count
         }
 
         public const int SR = 44100;
@@ -61,6 +62,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private static readonly int[] HitLadder = { 0, 2, 4, 7, 12 };
         private static readonly float[] HitBase = { 659.25f, 587.33f, 523.25f, 783.99f, 880f };
         private int poolIndex;
+        private readonly AudioClip[] comboClips = new AudioClip[5];
 
         private AudioSource musicBase, musicEnergy;
         private AudioLowPassFilter lpBase, lpEnergy;
@@ -122,7 +124,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 for (int lv = 0; lv < 5; lv++) hitClips[ty][lv] = BuildHit(ty, lv);
                 yield return null;
             }
-            ChargeLoop = BuildChargeLoop();
+            // the electric charging buzz was removed on purpose: the player reads the charge from the capacitor instead
+            for (int lv = 0; lv < 5; lv++) comboClips[lv] = BuildCombo(lv);
             yield return null;
             yield return StartCoroutine(BuildMusic());
             Ready = true;
@@ -473,6 +476,68 @@ namespace ChargeAndSmash.ThreeD.Arcade
             s.Play();
         }
 
+        // sound of the object itself: category 0 fruit, 1 can, 2 gem. success = smashed, otherwise the weak (cracking / denting) hit
+        public void PlayItem(int category, bool success, float volume = 1f)
+        {
+            if (game != null && !game.feedbackSounds) return;
+            Id id = category == 0 ? (success ? Id.ItemFruitHit : Id.ItemFruitFail)
+                  : category == 1 ? (success ? Id.ItemCanHit : Id.ItemCanFail)
+                  : (success ? Id.ItemGemHit : Id.ItemGemFail);
+            Play(id, volume, 1f, .04f);
+        }
+
+        // combo "kill confirm" ladder: level 0..4 = 1st..5th consecutive hit. The caller clamps, so the 6th hit and up reuse the 5th sound.
+        public void PlayCombo(int level)
+        {
+            if (game != null && !game.feedbackSounds) return;
+            if (pool == null) return;
+            AudioClip c = comboClips[Mathf.Clamp(level, 0, 4)];
+            if (c == null) return;
+            AudioSource s = pool[poolIndex];
+            poolIndex = (poolIndex + 1) % pool.Length;
+            s.clip = c;
+            s.volume = Mathf.Clamp01((.55f + .09f * Mathf.Clamp(level, 0, 4)) * SfxVolume);
+            s.pitch = 1f;
+            s.Play();
+        }
+
+        // Original sound design (inspired by the feel of a tactical shooter's kill chime, no borrowed assets):
+        // a hard click, a bright metallic ping, and each level stacks more notes, a sub hit and a longer shimmer.
+        private AudioClip BuildCombo(int level)
+        {
+            int[] semis = { 0, 3, 7, 12, 15 };
+            float f = 1046.5f * Mathf.Pow(2f, semis[level] / 12f);
+            float[] b = Buf(.5f + .22f * level);
+            NoiseB(b, 0f, .004f, .8f, 0f, 5200f);
+            Fm(b, 0f, f, 3.5f, 1.8f, .15f + .03f * level, .85f);
+            Partial(b, 0f, f * 2.01f, .12f, .3f);
+            Partial(b, 0f, f * 3.99f, .07f, .16f);
+            if (level >= 1)
+            {
+                Fm(b, .06f, f * 1.5f, 3.5f, 1.4f, .16f, .6f);
+                Partial(b, .06f, f * 3f, .1f, .2f);
+            }
+            if (level >= 2)
+            {
+                Thump(b, 0f, 190f, 62f, .04f, .14f, .7f);
+                Fm(b, .12f, f * 2f, 3.5f, 1.2f, .2f, .55f);
+            }
+            if (level >= 3)
+            {
+                Partial(b, .12f, f * 4f, .35f, .22f);
+                Fm(b, .18f, f * 2.5f, 3.5f, 1.1f, .22f, .5f);
+                NoiseB(b, .1f, .18f, .2f, 0f, 7000f);
+            }
+            if (level >= 4)
+            {
+                Thump(b, 0f, 120f, 40f, .08f, .3f, .9f);
+                Whoosh(b, 0f, .22f, .35f, 1200f, 4200f, 6000f, 1f);
+                Fm(b, .24f, f * 3f, 3.5f, 1f, .35f, .45f);
+                for (int k = 0; k < 6; k++) Partial(b, .22f + k * .05f, f * (3f + k * .5f), .25f, .1f);
+            }
+            return Finish("Combo " + (level + 1), b, .9f, 1.35f);
+        }
+
         // crisp, clean confirm "ting": FM bell + octave sparkle; higher streak levels add more shimmer
         private static void Ding(float[] b, float f, int level, float gain)
         {
@@ -544,6 +609,64 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 case Id.HitGold:
                 case Id.HitIce:
                     return null; // built per streak level by BuildHit
+
+                case Id.ItemFruitFail: // fruit skin splits: soft wet crack
+                    b = Buf(.3f);
+                    Thump(b, 0f, 300f, 120f, .02f, .05f, .8f);
+                    NoiseB(b, 0f, .05f, .6f, 2200f, 300f);
+                    for (int k = 0; k < 4; k++) NoiseB(b, .02f + R() * .08f, .012f, .25f, 1800f, 500f);
+                    return Finish("Fruit crack", b, .8f, 1.1f);
+
+                case Id.ItemFruitHit: // splash: pop, wet burst, droplets
+                    b = Buf(.7f);
+                    Thump(b, 0f, 520f, 150f, .03f, .07f, .9f);
+                    NoiseB(b, 0f, .16f, .9f, 3800f, 350f);
+                    Whoosh(b, 0f, .22f, .5f, 900f, 2600f, 1500f, .9f);
+                    for (int k = 0; k < 7; k++) Thump(b, .05f + R() * .3f, 500f + R() * 700f, 900f + R() * 600f, .02f, .02f + R() * .02f, .22f);
+                    NoiseB(b, .03f, .3f, .3f, 1500f, 0f);
+                    return Finish("Fruit splash", b, .9f, 1.2f);
+
+                case Id.ItemCanFail: // dull metal dent
+                    b = Buf(.4f);
+                    Thump(b, 0f, 190f, 85f, .03f, .07f, .9f);
+                    Partial(b, 0f, 520f, .09f, .4f);
+                    Partial(b, 0f, 1180f, .06f, .25f);
+                    NoiseB(b, 0f, .02f, .5f, 0f, 1800f);
+                    return Finish("Can dent", b, .8f, 1.2f);
+
+                case Id.ItemCanHit: // metal crush
+                    b = Buf(.7f);
+                    Thump(b, 0f, 130f, 45f, .05f, .12f, 1f);
+                    NoiseB(b, 0f, .05f, .8f, 0f, 1500f);
+                    Partial(b, 0f, 766f, .22f, .35f);
+                    Partial(b, 0f, 1180f, .18f, .3f);
+                    Partial(b, .01f, 1930f, .14f, .22f);
+                    Crackle(b, .02f, .35f, 18, .4f, 2500f, 6500f);
+                    return Finish("Can crush", b, .95f, 1.5f);
+
+                case Id.ItemGemFail: // glassy crack
+                    b = Buf(.4f);
+                    NoiseB(b, 0f, .01f, .8f, 0f, 4000f);
+                    Thump(b, 0f, 160f, 80f, .02f, .05f, .4f);
+                    Fm(b, 0f, 2400f, 2.3f, 1.5f, .1f, .4f);
+                    Crackle(b, .01f, .12f, 5, .3f, 5000f, 9000f);
+                    return Finish("Gem crack", b, .8f, 1.1f);
+
+                case Id.ItemGemHit: // gem shatter: bright strike, then a rain of shards
+                    b = Buf(.9f);
+                    NoiseB(b, 0f, .03f, .9f, 0f, 3000f);
+                    Thump(b, 0f, 150f, 60f, .04f, .1f, .6f);
+                    Fm(b, 0f, 1568f, 2.7f, 2f, .3f, .6f);
+                    Partial(b, 0f, 3136f, .25f, .25f);
+                    Crackle(b, .02f, .6f, 34, .4f, 4500f, 9500f);
+                    return Finish("Gem shatter", b, .95f, 1.4f);
+
+                case Id.Trash: // item lands in the bin
+                    b = Buf(.35f);
+                    Thump(b, 0f, 150f, 55f, .04f, .09f, .9f);
+                    NoiseB(b, 0f, .05f, .5f, 900f, 0f);
+                    Partial(b, .005f, 640f, .05f, .18f);
+                    return Finish("Trash thud", b, .6f, 1.1f);
 
                 case Id.Explosion: // bomb: deep boom + sweeping noise blast + debris
                     b = Buf(1.4f);

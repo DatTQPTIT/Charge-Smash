@@ -33,9 +33,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
     {
         private static readonly ArcadeObjectSpec[] all =
         {
-            new ArcadeObjectSpec { type = ArcadeObjectType.Soft,   name = "QUẢ TÁO",   powerReq = .30f, label = "30%",  baseScore = 120 },
-            new ArcadeObjectSpec { type = ArcadeObjectType.Medium, name = "ỐNG BƠ",    powerReq = .50f, label = "50%",  baseScore = 300 },
-            new ArcadeObjectSpec { type = ArcadeObjectType.Hard,   name = "KHỐI GẠCH", powerReq = .70f, label = "70%",  baseScore = 650 },
+            new ArcadeObjectSpec { type = ArcadeObjectType.Soft,   name = "HOA QUẢ",   powerReq = .30f, label = "30%",  baseScore = 120 },
+            new ArcadeObjectSpec { type = ArcadeObjectType.Medium, name = "LON",    powerReq = .50f, label = "50%",  baseScore = 300 },
+            new ArcadeObjectSpec { type = ArcadeObjectType.Hard,   name = "ĐÁ QUÝ", powerReq = .70f, label = "70%",  baseScore = 650 },
             new ArcadeObjectSpec { type = ArcadeObjectType.Frenzy, name = "PIN VÀNG",  powerReq = .30f, label = "FEVER", baseScore = 300, isFrenzy = true },
             new ArcadeObjectSpec { type = ArcadeObjectType.Freeze, name = "TỤ BĂNG",   powerReq = .50f, label = "SLOW",  baseScore = 250, isFreeze = true },
             new ArcadeObjectSpec { type = ArcadeObjectType.Hazard, name = "PIN NỔ",    powerReq = 0f,   label = "NÉ RA", baseScore = 200, isHazard = true }
@@ -58,13 +58,13 @@ namespace ChargeAndSmash.ThreeD.Arcade
     public static class ArcadeInvariant
     {
         /// <summary>Minimum safe distance in beats BEFORE an object of this type (doc: 1.1 / 1.7 / 2.6).</summary>
-        public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm)
+public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm, float pace = 1f)
         {
             ArcadeObjectSpec spec = ArcadeSpecs.Get(type);
             if (spec.isHazard) return 0f; // nothing to charge: you only have to keep your hands off
-            float holdBeats = ArcadeRc.ChargeTime(spec.powerReq, tau) / (60f / bpm);
-            float buffer = spec.powerReq >= .7f ? .45f : .40f;
-            return holdBeats + buffer;
+            // charge time + (rise + hold + drop) of the hammer + a small buffer, converted to beats at the current belt pace
+            float seconds = ArcadeRc.ChargeTime(spec.powerReq, tau) + ArcadeTiming.CycleSeconds(spec.powerReq) + .35f;
+            return seconds / (60f / bpm) * pace;
         }
     }
 
@@ -132,6 +132,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
         private int nextObjId = 1000;
         private Random rng;
+        private double curBeat;
         private readonly List<ArcadeScheduled> removed = new List<ArcadeScheduled>();
 
         public bool IsFever => feverTimer > 0f;
@@ -175,30 +176,44 @@ namespace ChargeAndSmash.ThreeD.Arcade
             const ArcadeObjectType Frenzy = ArcadeObjectType.Frenzy, Freeze = ArcadeObjectType.Freeze, Hazard = ArcadeObjectType.Hazard;
             patterns.Clear();
 
-            // ---- Phase 1: warm-up and double beats (0s - 25s) ----
-            patterns.Add(P("Nhịp 3 Cấp Độ (Cam → Bơ → Gạch)", 0f, .35f, false, I(Soft, 2.0f), I(Medium, 2.2f), I(Hard, 2.8f)));
-            patterns.Add(P("⚡ Song Cam Nhanh", 0f, .35f, false, I(Soft, 2.0f), I(Soft, 1.8f)));
-            patterns.Add(P("Tam Tấu Rộn Rã", 0f, .35f, false, I(Soft, 2.0f), I(Medium, 2.2f), I(Soft, 2.0f)));
+            // Soft = hoa qua 30 %, Medium = lon 50 %, Hard = da quy 70 %.
+            // Patterns that are NOT a trade-off get their gaps raised automatically (see SpawnNextWave) so that every
+            // object can be charged, swung and landed in time. Trade-off patterns keep tight gaps on purpose:
+            // the player cannot hit everything and has to choose which object is worth it.
 
-            // ---- Phase 2: brain teasers and tactical trade-offs (25s - 75s) ----
-            patterns.Add(P("💡 ĐÁNH ĐỔI: Thả Tép Bắt Tôm", .30f, 0f, true, I(Soft, 2.2f), I(Hard, 1.4f)));
-            patterns.Add(P("💡 ĐÁNH ĐỔI: Nhịn Bơ Ăn Gạch", .30f, 0f, true, I(Medium, 2.2f), I(Hard, 1.5f)));
-            patterns.Add(P("⚠️ BẪY CÁM DỖ: Pin Nổ Che Pin Vàng", .30f, 0f, false, I(Hazard, 2.4f), I(Frenzy, 1.5f)));
-            patterns.Add(P("❄️ TỤ BĂNG CỨU NGUY (Slow-mo 6s)", .25f, 0f, true, I(Freeze, 2.2f), I(Hard, 2.0f)));
+            // ---- Phase 1 (first ~12 s): slow belt, one object at a time, learn how the capacitor works ----
+            patterns.Add(P("Làm quen: một quả", 0f, .16f, false, I(Soft, 2.0f)));
+            patterns.Add(P("Làm quen: hai quả", 0f, .16f, false, I(Soft, 3.2f), I(Soft, 3.2f)));
+            patterns.Add(P("Làm quen: quả rồi lon", .05f, .30f, false, I(Soft, 3.2f), I(Medium, 3.4f)));
 
-            // ---- Phase 3: score storm (75s - 120s) ----
-            patterns.Add(P("🔥 CAO TRÀO: Tam Tấu Cân Não", .60f, 0f, true, I(Soft, 2.2f), I(Hard, 1.4f), I(Frenzy, 2.2f)));
-            patterns.Add(P("🔥 CAO TRÀO: Bẫy Kẹp", .60f, 0f, false, I(Medium, 2.2f), I(Hazard, 1.8f), I(Hard, 1.8f)));
-            patterns.Add(P("🔥 CAO TRÀO: Song Sấm 70%", .60f, 0f, false, I(Hard, 2.6f), I(Hard, 2.8f)));
-            patterns.Add(P("⚡ TỨ TẤU TỐC ĐỘ", .75f, 0f, false, I(Soft, 2.0f), I(Soft, 1.8f), I(Medium, 2.2f), I(Hard, 2.8f)));
+            // ---- Phase 2 (~12 - 40 s): all three kinds, still room for every object ----
+            patterns.Add(P("Nhịp 3 cấp (Quả → Lon → Đá quý)", .12f, .45f, false, I(Soft, 2.4f), I(Medium, 2.6f), I(Hard, 3.0f)));
+            patterns.Add(P("Song lon", .12f, .45f, false, I(Medium, 2.6f), I(Medium, 2.6f)));
+            patterns.Add(P("Tam tấu rộn rã", .12f, .45f, false, I(Soft, 2.2f), I(Medium, 2.4f), I(Soft, 2.2f)));
+            patterns.Add(P("Đá quý lẻ", .14f, .45f, false, I(Hard, 3.0f)));
+
+            // ---- Phase 3 (~40 - 80 s): trade-offs and traps, the belt keeps getting faster ----
+            patterns.Add(P("💡 ĐÁNH ĐỔI: Thả quả bắt đá", .30f, 0f, true, I(Soft, 2.4f), I(Hard, 1.5f)));
+            patterns.Add(P("💡 ĐÁNH ĐỔI: Nhịn lon ăn đá", .30f, 0f, true, I(Medium, 2.4f), I(Hard, 1.6f)));
+            patterns.Add(P("💡 ĐÁNH ĐỔI: Hai quả sát nhau", .30f, 0f, true, I(Soft, 2.4f), I(Soft, 1.5f), I(Medium, 1.9f)));
+            patterns.Add(P("⚠️ BẪY CÁM DỖ: Pin Nổ che Pin Vàng", .30f, 0f, false, I(Hazard, 2.4f), I(Frenzy, 1.5f)));
+            patterns.Add(P("❄️ TỤ BĂNG CỨU NGUY (Slow-mo 6s)", .25f, 0f, true, I(Freeze, 2.4f), I(Hard, 2.0f)));
+
+            // ---- Phase 4 (~80 - 120 s): score storm ----
+            patterns.Add(P("🔥 CAO TRÀO: Tam tấu cân não", .60f, 0f, true, I(Soft, 2.2f), I(Hard, 1.4f), I(Frenzy, 2.2f)));
+            patterns.Add(P("🔥 CAO TRÀO: Bẫy kẹp", .60f, 0f, false, I(Medium, 2.2f), I(Hazard, 1.8f), I(Hard, 1.8f)));
+            patterns.Add(P("🔥 CAO TRÀO: Song đá quý", .60f, 0f, false, I(Hard, 2.6f), I(Hard, 2.8f)));
+            patterns.Add(P("⚡ TỨ TẤU TỐC ĐỘ", .75f, 0f, true, I(Soft, 2.0f), I(Soft, 1.8f), I(Medium, 2.2f), I(Hard, 2.8f)));
         }
+
 
         /// <summary>I(t) in [0,1]: 0.1 → 0.35 (0-25 s), 0.35 → 0.70 (25-75 s), 0.70 → 1.0 (75-120 s).</summary>
         public double GetIntensity()
         {
-            if (elapsedSec < 25) return .1 + (elapsedSec / 25) * .25;
-            if (elapsedSec < 75) return .35 + ((elapsedSec - 25) / 50) * .35;
-            return .70 + Math.Min(.30, ((elapsedSec - 75) / 45) * .30);
+            if (elapsedSec < 12) return .04 + (elapsedSec / 12) * .08;
+            if (elapsedSec < 40) return .12 + ((elapsedSec - 12) / 28) * .28;
+            if (elapsedSec < 80) return .40 + ((elapsedSec - 40) / 40) * .30;
+            return .70 + Math.Min(.30, ((elapsedSec - 80) / 40) * .30);
         }
 
         // ---------------------------------------------------------------- main loop
@@ -207,6 +222,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         public void Update(double dtSec, double songBeat)
         {
             elapsedSec += dtSec;
+            curBeat = songBeat;
 
             if (feverTimer > 0f)
             {
@@ -240,10 +256,26 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ArcadePattern pat = valid.Count > 0 ? valid[rng.Next(valid.Count)] : patterns[0];
             currentPatternName = pat.name;
 
+            float carried = 0f; // beats since the last object that has to be hit (a Pin No is only dodged)
             foreach (ArcadePatternItem it in pat.items)
             {
-                float safeGap = Math.Max(settings.minGapBeats, it.gap);
-                double hitBeat = lastHitBeat + safeGap;
+                float gap = Math.Max(settings.minGapBeats, it.gap);
+                ArcadeObjectSpec spec = ArcadeSpecs.Get(it.type);
+                if (spec.isHazard) carried += gap;
+                else
+                {
+                    if (!pat.intentionalTradeoff)
+                    {
+                        // safe pattern: leave enough time to charge, swing and land before this object arrives
+                        double nowPace = ArcadeTiming.Pace(elapsedSec);
+                        double secondsAhead = Math.Max(0.0, (lastHitBeat + gap - curBeat) * settings.CrotchetSeconds / nowPace);
+                        float pace = ArcadeTiming.Pace(elapsedSec + secondsAhead);
+                        float safe = ArcadeInvariant.MinSafeGapBeats(it.type, settings.tau, settings.bpm, pace);
+                        gap = Math.Max(gap, safe - carried);
+                    }
+                    carried = 0f;
+                }
+                double hitBeat = lastHitBeat + gap;
                 activeObjects.Add(new ArcadeScheduled
                 {
                     id = ++nextObjId,
@@ -256,6 +288,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 lastHitBeat = hitBeat;
             }
         }
+
 
         private void SpawnFrenzyObject()
         {

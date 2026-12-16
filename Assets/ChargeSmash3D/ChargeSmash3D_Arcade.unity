@@ -1286,6 +1286,9 @@ MonoBehaviour:
   shakeStrength: 1
   debugChargeHeld: 0
   debugSmashQueued: 0
+  showMenuOnStart: 1
+  showPercentSetting: 0
+  feverBeltSpeed: 1.45
 --- !u!1 &646783970
 GameObject:
   m_ObjectHideFlags: 0

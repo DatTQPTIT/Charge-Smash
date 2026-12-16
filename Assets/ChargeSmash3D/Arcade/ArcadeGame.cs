@@ -11,8 +11,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
     //  CHARGE & SMASH  -  ARCADE ("ARCADE") MODE  -  "Controlled Randomness"
     //
     //  * 120 s session, no lives, no early game over, skipping an object is free.
-    //  * Hold F: the capacitor charges along u(t) = 1 - e^(-t/tau), tau = 0.9 s.
-    //    Release F: the energy moves into the hammer.  Press J: the hammer drops.
+    //  * Hold SPACE: the capacitor charges along u(t) = 1 - e^(-t/tau), tau = 0.9 s.
+    //    Release SPACE: the energy moves into the hammer, which rises, holds a moment and drops by itself.
     //  * Combo multiplier up to x4.0.
     //  * Holding 100 % for more than 5.5 s overheats the capacitor: 1.2 s paralysis, combo reset,
     //    and the AI Director pushes the next objects back by 2.5 beats.
@@ -144,6 +144,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             public double born;
             public Vector3 baseScale = Vector3.one;
             public float zoom = 1f;
+            public int variant;
+            public bool falling, binned;
+            public Vector3 fallVel, fallSpin;
         }
 
         private sealed class Popup
@@ -233,6 +236,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
             BuildHud();
             InitExtras();
+            InitItems();
+            InitCapacitor();
             RestartRound();
             AfterStartExtras();
         }
@@ -284,7 +289,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (freezeTint != null) freezeTint.color = new Color(.3f, .8f, 1f, 0f);
             if (freezeText != null) freezeText.text = "";
             UpdateHammerPose(Now);
-            ShowFeedback("GIỮ F ĐỂ SẠC  •  THẢ F ĐỂ CHUYỂN ĐIỆN  •  BẤM J ĐỂ ĐẬP", new Color(1f, .87f, .49f), 3.0);
+            ResetCapacitor();
+            ResetItemFx();
+            ShowFeedback("GIỮ SPACE ĐỂ SẠC TỤ  •  THẢ RA ĐỂ BÚA TỰ ĐẬP", new Color(1f, .87f, .49f), 3.0);
             UpdateHud();
         }
 
@@ -388,7 +395,7 @@ private void Update()
                 $"ĐẬP VỠ: {stats.smashed}   NÉ PIN NỔ: {stats.dodges}   BỎ QUA CHIẾN THUẬT: {stats.strategicSkips}\n" +
                 $"FEVER: {stats.fevers} lần ({stats.feverHits} quả vàng)   SLOW-MO: {stats.freezes} lần   QUÁ NHIỆT: {stats.overheats}\n" +
                 $"MẬT ĐỘ: {total} vật   đồng thời min {stats.minVisible} / max {stats.maxVisible} / TB {stats.AvgVisible:0.0}\n" +
-                "BẤM F / J HOẶC CLICK ĐỂ CHƠI LẠI";
+                "BẤM SPACE HOẶC CLICK ĐỂ CHƠI LẠI";
             if (finalScoreText != null) finalScoreText.text = result + "   |   ESC: MENU";
             if (feedbackText != null) feedbackText.text = "";
             if (gameOverPanel != null) gameOverPanel.SetActive(false); // the old text panel is replaced by the ArcadeResult popup
@@ -428,36 +435,7 @@ private void Update()
             }
         }
 
-        private void SpawnItem(ArcadeScheduled s)
-        {
-            ArcadeObjectSpec spec = ArcadeSpecs.Get(s.type);
-            GameObject go = null;
-            bool usePrefab = !s.isFrenzyBonus && (int)s.type <= 2 && itemPrefabs != null && itemPrefabs.Length > (int)s.type && itemPrefabs[(int)s.type] != null;
-            if (usePrefab) go = Instantiate(itemPrefabs[(int)s.type], new Vector3(SpawnX, ObjectY, 0), Quaternion.identity, spawnedItemsRoot);
-            else
-            {
-                go = BuildProceduralItem(s.type, s.isFrenzyBonus);
-                go.transform.SetParent(spawnedItemsRoot, false);
-                go.transform.position = new Vector3(SpawnX, ObjectY, 0);
-            }
-            go.name = $"{(s.isFrenzyBonus ? "Fever gold" : "Item")} {s.id} - {spec.type}";
 
-            MovingItem item = new MovingItem { sched = s, spec = spec, visual = go };
-            item.born = Now;
-            item.baseScale = go.transform.localScale;
-            if (!s.isFrenzyBonus && showEnergyTags && tagRoot != null)
-            {
-                Text tag = MakeText(tagRoot, "Tag", Vector2.zero, new Vector2(140f, 64f), 26, TextAnchor.MiddleCenter, Color.white, hudFont, true);
-                RectTransform tr = tag.rectTransform;
-                tr.anchorMin = tr.anchorMax = new Vector2(.5f, .5f);
-                tr.pivot = new Vector2(.5f, .5f);
-                tag.text = TagText(spec);
-                item.tag = tag;
-            }
-            items.Add(item);
-            if (s.isFrenzyBonus) stats.bonusSpawned++; else stats.regularSpawned++;
-            ArcadeTracking.OnSpawn(s, spec);
-        }
 
         private static string TagText(ArcadeObjectSpec spec)
         {
@@ -469,48 +447,7 @@ private void Update()
 
         private float ItemX(MovingItem item) => HammerX + (float)(item.sched.hitBeat - songBeat) * UnitsPerBeat;
 
-private void UpdateItems(double now)
-        {
-            for (int i = items.Count - 1; i >= 0; i--)
-            {
-                MovingItem item = items[i];
-                float x = ItemX(item);
-                if (item.visual != null)
-                {
-                    item.visual.transform.position = new Vector3(x, ObjectY, 0);
-                    // pop-in when it appears on the belt, and a small swell while it sits in the strike zone
-                    float pop = EaseOutBack(Mathf.Clamp01((float)((now - item.born) / .35)));
-                    bool inZone = !item.passed && !item.resolved && Mathf.Abs(x - HammerX) <= strikeHalfWidth;
-                    item.zoom = Mathf.MoveTowards(item.zoom, inZone ? 1.07f : 1f, Time.deltaTime * 1.2f);
-                    float k = pop * item.zoom;
-                    if (item.spec.isHazard)
-                    {
-                        // the bomb breathes: a clear "do not touch" cue
-                        float p = 1f + .06f * Mathf.Sin((float)now * 11f);
-                        item.visual.transform.localScale = item.baseScale * (p * k);
-                    }
-                    else
-                    {
-                        item.visual.transform.localScale = item.baseScale * k;
-                        if (item.sched.isFrenzyBonus || item.spec.isFrenzy)
-                            item.visual.transform.Rotate(0f, Time.deltaTime * 120f, 0f, Space.World);
-                    }
-                }
 
-                if (!item.resolved && !item.passed && x < HammerX - strikeHalfWidth)
-                {
-                    item.passed = true;
-                    OnPassedHammer(item);
-                }
-
-                if (x < ExitX || item.resolved)
-                {
-                    item.sched.resolved = true;
-                    DestroyItem(item);
-                    items.RemoveAt(i);
-                }
-            }
-        }
 
         private void DestroyItem(MovingItem item)
         {
@@ -610,7 +547,7 @@ private void UpdateItems(double now)
             PlaySfx(ArcadeAudio.Id.FeverStart);
             AddShake(.12f);
             flashAlpha = Mathf.Max(flashAlpha, .3f);
-            ShowFeedback("FEVER FRENZY!  GÕ J LIÊN TỤC!", new Color(1f, .62f, .15f), 2.0);
+            ShowFeedback("FEVER FRENZY!  BẤM SPACE LIÊN TỤC!", new Color(1f, .62f, .15f), 2.0);
         }
 
         private void OnFeverEnded()
@@ -638,32 +575,10 @@ private void UpdateItems(double now)
         // ================================================================ input & phases
         private void UpdateInput(double now)
         {
-            bool charge = ChargePressedThisFrame();
-            bool smash = SmashPressedThisFrame();
-
-            if (FeverActive)
-            {
-                if (smash) FeverSmash(now);
-                return;
-            }
-
-            switch (phase)
-            {
-                case Phase.Idle:
-                    if (charge) StartCharge();
-                    else if (smash)
-                    {
-                        MovingItem near = FindClosestItem(strikeHalfWidth, false);
-                        ArcadeTracking.Smash(near != null ? near.sched : null, near != null ? near.spec : null, 0f, "no_power_miss",
-                            near != null ? near.sched.hitBeat - songBeat : double.NaN, combo, 0, false);
-                        ShowFeedback("CHƯA CÓ ĐIỆN  •  GIỮ F ĐỂ SẠC", new Color(1f, .65f, .27f), .8);
-                    }
-                    break;
-                case Phase.Transferring:
-                case Phase.Armed:
-                    if (smash) StartDrop(now);
-                    break;
-            }
+            // Space is the only key: press = start charging (or slam during fever), hold = keep charging, release = discharge into the hammer
+            if (!ChargePressedThisFrame()) return;
+            if (FeverActive) { FeverSmash(now); return; }
+            if (phase == Phase.Idle) StartCharge(); // not while the hammer is rising, holding or falling
         }
 
         private void StartCharge()
@@ -686,13 +601,7 @@ private void UpdateItems(double now)
                 {
                     heldSeconds += dt;
                     energy = ArcadeRc.Voltage(heldSeconds, tau);
-                    for (int tier = 0; tier < 3; tier++)
-                    {
-                        if (tier <= lastThresholdTier) continue;
-                        if (Percent(energy) + energyForgivenessPercent < Mathf.RoundToInt(Thresholds[tier] * 100f)) continue;
-                        lastThresholdTier = tier;
-                        PlayTickSfx(tier);
-                    }
+
 
                     // thermal overcharge: sitting at 100 % for too long blows the capacitor
                     if (energy >= fullThreshold)
@@ -706,10 +615,13 @@ private void UpdateItems(double now)
                     break;
                 }
                 case Phase.Transferring:
-                    if (now - transferStart >= transferSeconds) phase = Phase.Armed;
+                    if (now - transferStart >= riseDuration) phase = Phase.Armed;
+                    break;
+                case Phase.Armed: // short pause at the top, then the hammer comes down by itself
+                    if (now - transferStart >= riseDuration + ArcadeTiming.HoldSeconds) StartDrop(now);
                     break;
                 case Phase.Dropping:
-                    if (now - dropStart >= hammerDropSeconds) Impact(now);
+                    if (now - dropStart >= ArcadeTiming.DropSeconds) Impact(now);
                     break;
                 case Phase.Locked:
                     if (now >= lockUntil)
@@ -737,7 +649,7 @@ private void UpdateItems(double now)
             phase = Phase.Transferring;
             PlayTransferSfx(energy);
             transferStart = now;
-            ShowFeedback($"BÚA {Percent(hammerEnergy)}%  •  BẤM J ĐỂ ĐẬP", new Color(.68f, 1f, .46f), 1.6);
+            riseDuration = ArcadeTiming.RiseSeconds(hammerEnergy);
         }
 
         // Doc 3.3: 5.5 s at 100 % -> the capacitor explodes.
@@ -779,9 +691,7 @@ private void UpdateItems(double now)
             dropStart = now;
             PlaySfx(ArcadeAudio.Id.Swing, .5f);
             phase = Phase.Dropping;
-            // The target is chosen the moment J is pressed: what is under the hammer is what you hit.
-            pendingTarget = FindClosestItem(strikeHalfWidth, false);
-            pendingBeatOffset = pendingTarget != null ? pendingTarget.sched.hitBeat - songBeat : double.NaN;
+            pendingTarget = null; // the target is chosen when the hammer lands (see Impact)
             if (chargeElectricity != null) chargeElectricity.Stop();
         }
 
@@ -791,9 +701,9 @@ private void UpdateItems(double now)
             hammerEnergy = 0f;
             energy = 0f;
             phase = Phase.Idle;
-            MovingItem target = pendingTarget;
+            MovingItem target = FindClosestItem(strikeHalfWidth, false); // whatever is under the hammer at the moment it lands
+            pendingBeatOffset = target != null ? target.sched.hitBeat - songBeat : double.NaN;
             pendingTarget = null;
-            if (target != null && (target.resolved || target.visual == null)) target = null;
             reboundStart = now;
 
             if (target == null)
@@ -832,7 +742,7 @@ private void UpdateItems(double now)
             int need = Mathf.RoundToInt(spec.powerReq * 100f);
             if (have + energyForgivenessPercent < need)
             {
-                PlaySfx(ArcadeAudio.Id.Weak);
+                PlayFailSfx(spec.type);
                 reboundStrength = .5f;
                 AddShake(.05f);
                 Crack(target);
@@ -900,41 +810,7 @@ private void UpdateItems(double now)
         }
 
         // ================================================================ item feedback
-        private void Crack(MovingItem item)
-        {
-            if (item.cracked || item.visual == null) return;
-            item.cracked = true;
-            Transform cracks = item.visual.transform.Find("Crack Lines");
-            if (cracks != null) cracks.gameObject.SetActive(true);
-            foreach (Renderer renderer in item.visual.GetComponentsInChildren<Renderer>())
-                if (renderer.material.HasProperty("_BaseColor"))
-                    renderer.material.color *= .7f;
-        }
 
-        private void Smash(MovingItem item)
-        {
-            item.resolved = true;
-            if (item.visual == null) return;
-            Renderer[] renderers = item.visual.GetComponentsInChildren<Renderer>();
-            Color tint = renderers.Length > 0 ? renderers[0].material.color : Color.gray;
-            int pieces = item.sched.isFrenzyBonus ? 4 : 5 + Mathf.Clamp((int)item.spec.type, 0, 2) * 4;
-            for (int i = 0; i < pieces; i++)
-            {
-                GameObject chunk = fragmentPrefab != null ? Instantiate(fragmentPrefab) : GameObject.CreatePrimitive(PrimitiveType.Cube);
-                chunk.name = "Smash fragment";
-                chunk.transform.position = item.visual.transform.position + new Vector3(Random.Range(-.2f, .2f), .3f, 0);
-                chunk.transform.localScale = Vector3.one * Random.Range(.12f, .24f);
-                Renderer r = chunk.GetComponentInChildren<Renderer>();
-                if (r != null) r.material.color = tint;
-                Rigidbody body = chunk.GetComponent<Rigidbody>();
-                if (body == null) body = chunk.AddComponent<Rigidbody>();
-                body.AddForce(new Vector3(Random.Range(-2f, 2f), Random.Range(2f, 5f), Random.Range(-1f, 1f)), ForceMode.Impulse);
-                Destroy(chunk, .8f);
-            }
-            Destroy(item.visual);
-            item.visual = null;
-            if (item.tag != null) item.tag.gameObject.SetActive(false);
-        }
 
         // ================================================================ procedural item models
         private Material MakeMaterial(Color color, Color emission, float smooth = .55f, float metal = .25f)
@@ -1049,26 +925,7 @@ private void UpdateItems(double now)
             tickLabels.Clear();
             tickMarks.Clear();
 
-            // ---- vertical battery with 30 / 50 / 70 % marks ----
-            RectTransform root = MakeRect(canvas.transform, "Battery HUD", Vector2.zero, Vector2.zero, new Vector2(95f, 410f), new Vector2(150f, 400f));
-            Color rim = new Color(.86f, .9f, .92f);
-            MakeImage(root, "Terminal", new Vector2(55f, 306f), new Vector2(40f, 16f), rim);
-            MakeImage(root, "Border", new Vector2(12f, 0f), new Vector2(126f, 306f), rim);
-            MakeImage(root, "Inside", new Vector2(15f, 3f), new Vector2(120f, 300f), new Color(.06f, .08f, .1f));
-            RectTransform fill = MakeImage(root, "Fill", new Vector2(18f, BatteryInnerBottom), new Vector2(114f, 0f), new Color(.25f, .88f, .38f));
-            batteryFill = fill;
-            batteryFillImage = fill.GetComponent<Image>();
-            string[] names = { "TÁO", "BƠ", "GẠCH" };
-            for (int i = 0; i < 3; i++)
-            {
-                float y = BatteryInnerBottom + Thresholds[i] * BatteryInnerHeight;
-                tickMarks.Add(MakeImage(root, "Tick " + (i + 1), new Vector2(15f, y - 1.5f), new Vector2(120f, 3f), new Color(1f, 1f, 1f, .9f)));
-                Text label = MakeText(root, "Tick label " + (i + 1), new Vector2(21f, y + 2f), new Vector2(116f, 22f), 17, TextAnchor.LowerLeft, Color.white, font, true);
-                label.text = $"{Mathf.RoundToInt(Thresholds[i] * 100f)}% {names[i]}";
-                tickLabels.Add(label);
-            }
-            batteryPercentText = MakeText(root, "Percent", new Vector2(0f, 328f), new Vector2(150f, 46f), 38, TextAnchor.MiddleCenter, Color.white, font, true);
-            batteryStateText = MakeText(root, "State", new Vector2(-55f, 372f), new Vector2(260f, 26f), 17, TextAnchor.MiddleCenter, new Color(1f, .87f, .49f), font, true);
+            // (the old battery HUD is gone: the big 3D capacitor on the workbench shows the charge)
 
             // ---- time card + full-width time progress bar ----
             RectTransform bar = MakeRectEx(canvas.transform, "Arcade Time Bar", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), Vector2.zero, new Vector2(0, 12));
@@ -1257,7 +1114,7 @@ private void ShowFeedback(string message, Color tint, double seconds)
             {
                 case Phase.Transferring:
                 {
-                    float p = Mathf.Clamp01((float)((now - transferStart) / Mathf.Max(.05f, transferSeconds)));
+                    float p = Mathf.Clamp01((float)((now - transferStart) / Mathf.Max(.05f, riseDuration)));
                     float ease = 1f - Mathf.Pow(1f - p, 3f);
                     return Mathf.Lerp(hammerRestAngle, HammerAngleForEnergy(hammerEnergy), ease);
                 }
@@ -1265,7 +1122,7 @@ private void ShowFeedback(string message, Color tint, double seconds)
                     return HammerAngleForEnergy(hammerEnergy) + Mathf.Sin((float)now * 38f) * 1.1f * Mathf.Clamp01(hammerEnergy + .2f);
                 case Phase.Dropping:
                 {
-                    float p = Mathf.Clamp01((float)((now - dropStart) / Mathf.Max(.03f, hammerDropSeconds)));
+                    float p = Mathf.Clamp01((float)((now - dropStart) / ArcadeTiming.DropSeconds));
                     return Mathf.Lerp(dropFromAngle, hammerRestAngle, p * p);
                 }
                 case Phase.Locked:
@@ -1296,7 +1153,7 @@ private void ShowFeedback(string message, Color tint, double seconds)
                     return energy;
                 case Phase.Transferring:
                 {
-                    float p = Mathf.Clamp01((float)((now - transferStart) / Mathf.Max(.05f, transferSeconds)));
+                    float p = Mathf.Clamp01((float)((now - transferStart) / Mathf.Max(.05f, riseDuration)));
                     return Mathf.Lerp(hammerEnergy, 0f, Mathf.SmoothStep(0f, 1f, p));
                 }
                 case Phase.Locked:
@@ -1324,15 +1181,7 @@ private void UpdateVisuals(double now)
             float beltScale = BeltScale;
             if (motorWheel != null)
                 motorWheel.Rotate(0, 0, Time.deltaTime * (flowing ? 400f : 80f) * beltScale, Space.Self);
-            if (capacitorLamp != null)
-            {
-                float scale = .08f + shown * .82f;
-                capacitorLamp.localScale = new Vector3(capacitorLamp.localScale.x, scale, capacitorLamp.localScale.z);
-            }
-            if (capacitorLeds != null)
-                for (int i = 0; i < capacitorLeds.Length; i++)
-                    if (capacitorLeds[i] != null)
-                        capacitorLeds[i].gameObject.SetActive(shown > .01f && shown >= (i + 1f) / capacitorLeds.Length - .001f);
+            UpdateCapacitor(now, shown);
             if (chargeElectricity != null)
             {
                 bool on = (phase == Phase.Transferring || phase == Phase.Armed) && !gameOver;
@@ -1384,7 +1233,7 @@ private void UpdateVisuals(double now)
                 }
                 else
                 {
-                    feverText.text = $"FEVER FRENZY!  GÕ J!   {Mathf.Max(0f, director.feverTimer):0.0}s   x{feverHitsThisFever}";
+                    feverText.text = $"FEVER FRENZY!  BẤM SPACE!   {Mathf.Max(0f, director.feverTimer):0.0}s   x{feverHitsThisFever}";
                     float pulse = 1f + .06f * Mathf.Sin((float)now * 16f);
                     feverText.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
                     feverTint.color = new Color(1f, .45f, .1f, .07f + .05f * Mathf.Sin((float)now * 9f));
@@ -1631,23 +1480,16 @@ private void SampleTelemetry(float dt)
                 zoneRenderer.transform.localScale = zoneBaseScale * (1f + .1f * glow);
             }
 
-            if (chargeHum != null)
-            {
-                bool humOn = feedbackSounds && phase == Phase.Charging && !gameOver;
-                if (humOn && !chargeHum.isPlaying) chargeHum.Play();
-                chargeHum.volume = Mathf.MoveTowards(chargeHum.volume, humOn ? .12f * ArcadeAudio.SfxScale : 0f, Time.deltaTime * 5f);
-                chargeHum.pitch = .8f + energy * 1.5f;
-                if (!humOn && chargeHum.volume <= 0f && chargeHum.isPlaying) chargeHum.Stop();
-            }
+            UpdateHammerStain(now);
         }
 
         // ================================================================ input helpers (F = charge, J = smash)
         private bool ChargeHeld()
         {
 #if ENABLE_INPUT_SYSTEM
-            bool real = Keyboard.current != null && Keyboard.current.fKey.isPressed;
+            bool real = Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
 #else
-            bool real = Input.GetKey(KeyCode.F);
+            bool real = Input.GetKey(KeyCode.Space);
 #endif
             return real || debugChargeHeld;
         }
@@ -1655,26 +1497,22 @@ private void SampleTelemetry(float dt)
         private bool ChargePressedThisFrame()
         {
 #if ENABLE_INPUT_SYSTEM
-            bool real = Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame;
+            bool real = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
 #else
-            bool real = Input.GetKeyDown(KeyCode.F);
+            bool real = Input.GetKeyDown(KeyCode.Space);
 #endif
             return real || (debugChargeHeld && !prevDebugCharge);
         }
 
+        // Space is the only game key. (Kept for the auto-pilot hooks: a queued smash counts as a Space press.)
         private bool SmashPressedThisFrame()
         {
-#if ENABLE_INPUT_SYSTEM
-            bool real = Keyboard.current != null && Keyboard.current.jKey.wasPressedThisFrame;
-#else
-            bool real = Input.GetKeyDown(KeyCode.J);
-#endif
             if (debugSmashQueued)
             {
                 debugSmashQueued = false;
-                real = true;
+                return true;
             }
-            return real;
+            return false;
         }
 
         private static bool AnyRestartPressed()

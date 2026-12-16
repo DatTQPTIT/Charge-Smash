@@ -12,7 +12,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
     //  MAIN MENU + SETTINGS + FIRST-TIME TUTORIAL (built from code, same look as the in-game HUD)
     //
     //  * Main:      CHƠI / HƯỚNG DẪN / CÀI ĐẶT
-    //  * Settings:  bật / tắt hiện % trên vật và pin (mặc định TẮT)
+//  * Settings:  bật / tắt hiện % trên vật và tụ điện (mặc định TẮT)
     //  * Tutorial:  chạy tự động ở lần chơi đầu tiên (PlayerPrefs), có thể xem lại ở nút HƯỚNG DẪN.
     //               Các trang 2 và 3 cho tập sạc / đập thật ngay trên máy.
     //  Điều khiển: chuột, hoặc phím lên / xuống + Enter, Esc để quay lại.
@@ -112,37 +112,34 @@ namespace ChargeAndSmash.ThreeD.Arcade
             pages.Add(new Page
             {
                 title = "CÁC ĐỒ VẬT TRÊN BĂNG CHUYỀN",
-                body = "Mỗi vật cần <color=#FFD966>ĐỦ ĐIỆN</color> mới đập vỡ: quả táo 30%, ống bơ 50%, khối gạch 70%.\n" +
-                       "<color=#FFD966>PIN VÀNG</color> (cần <color=#FFD966>30%</color>) bật chế độ FEVER, gõ J liên tục. <color=#7FE3FF>TỤ BĂNG</color> (cần <color=#7FE3FF>50%</color>) làm chậm băng chuyền. " +
-                       "<color=#D9A0FF>PIN NỔ</color> thì ĐỪNG ĐẬP, cứ để nó trôi qua.\n" +
-                       "Bỏ qua vật nào cũng không bị trừ gì, bạn tự chọn vật để đập."
+                body = "Mỗi vật cần <color=#FFD966>ĐỦ ĐIỆN</color> mới đập vỡ: <color=#FFD966>HOA QUẢ</color> (táo, dưa hấu, chuối) 30%, <color=#FFD966>LON</color> (nước ngọt, đồ hộp) 50%, <color=#FFD966>ĐÁ QUÝ</color> (ruby, kim cương, ngọc lục bảo) 70%.\n" +
+                       "<color=#FFD966>PIN VÀNG</color> (30%) bật chế độ FEVER, bấm SPACE liên tục. <color=#7FE3FF>TỤ BĂNG</color> (50%) làm chậm băng chuyền. <color=#D9A0FF>PIN NỔ</color> thì ĐỪ NG ĐẬP, cứ để nó trôi qua.\n" +
+                       "Vật nào không đập vỡ sẽ chạy hết băng chuyền rồi rơi vào thùng rác, không bị trừ gì."
             });
             pages.Add(new Page
             {
                 title = "SẠC ĐIỆN VÀ ĐẬP",
-                body = "<color=#FFD966>GIỮ F</color> để sạc pin, giữ càng lâu điện càng nhiều.\n" +
-                       "<color=#FFD966>THẢ F</color> để chuyển điện sang búa, rồi <color=#FFD966>BẤM J</color> để đập xuống.\n" +
-                       "Thử ngay trên máy: giữ F, nhìn pin và búa, thả F rồi bấm J!",
+                body = "<color=#FFD966>GIỮ SPACE</color> để sạc tụ điện: nhìn cột sáng trong cửa sổ của tụ lớn, giữ càng lâu điện càng nhiều.\n" +
+                       "<color=#FFD966>THẢ SPACE</color>: tụ xả điện sang búa, búa tự nâng lên, dừng một nhịp rồi tự đập xuống.\n" +
+                       "Vạch <color=#FFD966>30 / 50 / 70%</color> trên thân tụ giúp bạn căn mức điện. Thử ngay trên máy!",
                 keys = true,
-                jKey = true,
-                keyA = "GIỮ F  =  SẠC PIN\nTHẢ F  =  CHUYỂN ĐIỆN",
-                keyB = "BẤM J  =  ĐẬP XUỐNG"
+                keyA = "GIỮ SPACE  =  SẠC TỤ\nTHẢ SPACE  =  BÚA TỰ ĐẬP"
             });
             pages.Add(new Page
             {
-                title = "PIN ĐẦY 100% THÌ SAO?",
-                body = "Giữ F ở mức 100% quá <color=#FF8A6A>" + hold + " giây</color> là <color=#FF8A6A>NỔ TỤ</color>: " +
+                title = "TỤ ĐẦY 100% THÌ SAO?",
+                body = "Giữ SPACE ở mức 100% quá <color=#FF8A6A>" + hold + " giây</color> là <color=#FF8A6A>NỔ TỤ</color>: " +
                        "búa tê liệt " + lockTime + " giây và mất combo.\n" +
-                       "Đập trúng PIN NỔ cũng bị y hệt. Pin chớp đỏ cam nghĩa là sắp nổ, thả F ngay!\n" +
-                       "Cứ thử giữ F thật lâu để xem pin báo động (ở đây không sao đâu).",
+                       "Đập trúng PIN NỔ cũng bị y hệt. Tụ chớp đỏ cam và rung lên nghĩa là sắp nổ, thả SPACE ngay!\n" +
+                       "Cứ thử giữ SPACE thật lâu để xem tụ báo động (ở đây không sao đâu).",
                 keys = true,
-                keyA = "GIỮ F Ở 100% QUÁ LÂU  =  NỔ TỤ\n<color=#FF8A6A>TÊ LIỆT " + lockTime + "s  •  MẤT COMBO</color>"
+                keyA = "GIỮ SPACE Ở 100% QUÁ LÂU  =  NỔ TỤ\n<color=#FF8A6A>TÊ LIỆT " + lockTime + "s  •  MẤT COMBO</color>"
             });
             pages.Add(new Page
             {
                 title = "SẴN SÀNG!",
                 body = "Đập liên tiếp để tăng <color=#FFD966>COMBO</color> (tối đa ×4). Hết 120 giây là kết thúc, không có thua sớm.\n" +
-                       "Game mặc định không hiện %: hãy cảm nhận qua pin, độ cao của búa và tiếng \"ting\" ở mỗi mốc điện.\n" +
+                       "Game mặc định không hiện %: hãy nhìn cột sáng và các vạch 30 / 50 / 70 trên tụ, độ cao của búa. Combo càng dài, tiếng \"ting\" càng cao (lên đến lần thứ 5).\n" +
                        "Muốn xem % thì bật trong CÀI ĐẶT ở menu chính."
             });
         }
@@ -200,7 +197,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             splashText.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 14f);
             Text hint = ArcadeUi.Label(mainRoot, "Hint", C, new Vector2(0f, -385f), new Vector2(1200f, 30f), 22,
                 TextAnchor.MiddleCenter, new Color(.8f, .9f, 1f, .75f), font, true);
-            hint.text = "F: GIỮ ĐỂ SẠC   •   J: ĐẬP   •   ESC: VỀ MENU   |   CHUỘT HOẶC PHÍM LÊN / XUỐNG + ENTER";
+            hint.text = "SPACE: GIỮ ĐỂ SẠC, THẢ ĐỂ ĐẬP   •   ESC: VỀ MENU   |   CHUỘT HOẶC PHÍM LÊN / XUỐNG + ENTER";
         }
 
 private void BuildSettings()
@@ -213,7 +210,7 @@ private void BuildSettings()
                 TextAnchor.MiddleCenter, ArcadeUi.Gold, font, true);
             title.text = "CÀI ĐẶT";
 
-            toggleBtn = MakeBtn(settingsRoot, "HIỆN % TRÊN VẬT VÀ PIN", C, new Vector2(0f, 190f), new Vector2(820f, 80f), 30, false, TogglePercent);
+            toggleBtn = MakeBtn(settingsRoot, "HIỆN % TRÊN VẬT VÀ TỤ", C, new Vector2(0f, 190f), new Vector2(820f, 80f), 30, false, TogglePercent);
             toggleBtn.label.alignment = TextAnchor.MiddleLeft;
             RectTransform labelRt = toggleBtn.label.rectTransform;
             labelRt.offsetMin = new Vector2(34f, 0f);
@@ -261,29 +258,27 @@ private void BuildSettings()
             tutorialButtons.Add(prevBtn);
             tutorialButtons.Add(nextBtn);
 
-            // key caps that mirror the real F / J keys (pages 2 and 3)
+            // key cap that mirrors the real SPACE key (pages 2 and 3)
             keyRow = ArcadeUi.Rect(tutorialRoot, "Key Row", new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(60f, -376f), new Vector2(940f, 120f));
             ArcadeUi.Fill(keyRow, new Color(0f, 0f, 0f, .5f));
-            MakeKeyCap(keyRow, "F", new Vector2(-420f, 0f), out fKeyFace);
-            keyLabelA = ArcadeUi.Label(keyRow, "Key A", C, new Vector2(-160f, 0f), new Vector2(380f, 90f), 25,
+            MakeKeyCap(keyRow, "SPACE", new Vector2(-330f, 0f), 250f, out fKeyFace);
+            keyLabelA = ArcadeUi.Label(keyRow, "Key A", C, new Vector2(110f, 0f), new Vector2(620f, 90f), 25,
                 TextAnchor.MiddleLeft, Color.white, font, true);
-            jGroup = ArcadeUi.Rect(keyRow, "J Group", C, C, Vector2.zero, Vector2.zero);
-            MakeKeyCap(jGroup, "J", new Vector2(80f, 0f), out jKeyFace);
-            keyLabelB = ArcadeUi.Label(jGroup, "Key B", C, new Vector2(300f, 0f), new Vector2(320f, 90f), 25,
-                TextAnchor.MiddleLeft, Color.white, font, true);
+            jGroup = ArcadeUi.Rect(keyRow, "Unused", C, C, Vector2.zero, Vector2.zero); // (the second key cap is gone: Space is the only key)
         }
 
-        private void MakeKeyCap(RectTransform parent, string letter, Vector2 pos, out Image face)
+        private void MakeKeyCap(RectTransform parent, string letter, Vector2 pos, float width, out Image face)
         {
-            RectTransform outer = ArcadeUi.Rect(parent, "Key " + letter, C, C, pos, new Vector2(88f, 88f));
+            RectTransform outer = ArcadeUi.Rect(parent, "Key " + letter, C, C, pos, new Vector2(width, 88f));
             ArcadeUi.Fill(outer, new Color(.86f, .9f, .92f));
             RectTransform faceRt = ArcadeUi.Stretch(outer, "Face");
             faceRt.offsetMin = new Vector2(5f, 11f);
             faceRt.offsetMax = new Vector2(-5f, -4f);
             face = ArcadeUi.Fill(faceRt, KeyFace);
-            Text text = ArcadeUi.StretchLabel(faceRt, "Letter", 54, TextAnchor.MiddleCenter, ArcadeUi.GoldText, font, true);
+            Text text = ArcadeUi.StretchLabel(faceRt, "Letter", letter.Length > 1 ? 40 : 54, TextAnchor.MiddleCenter, ArcadeUi.GoldText, font, true);
             text.text = letter;
         }
+
 
         // ================================================================ views
         public void ShowMain() { SetView(View.Main); }
@@ -322,8 +317,8 @@ private void RefreshSettings()
             settingsValue.text = on ? "BẬT" : "TẮT";
             settingsValue.color = on ? new Color(.55f, 1f, .45f) : new Color(1f, .5f, .4f);
             settingsDesc.text = on
-                ? "Đang hiện % điện cần để đập trên từng vật, trên pin và trong thông báo."
-                : "Mặc định không hiện %. Hãy cảm nhận lượng điện qua pin, độ cao của búa và tiếng \"ting\" ở mỗi mốc.";
+                ? "Đang hiện % điện cần để đập trên từng vật, trên tụ điện và trong thông báo."
+                : "Mặc định không hiện %. Hãy nhìn cột sáng và các vạch 30 / 50 / 70 trên thân tụ, độ cao của búa và tiếng \"ting\" ở mỗi mốc.";
             foreach (Btn b in settingsButtons)
                 if (b.slider >= 0) SetSliderVisual(b, GetVol(b.slider));
         }
@@ -497,9 +492,7 @@ private void RefreshSettings()
             skipBtn.label.text = replay ? "THOÁT" : "BỎ QUA";
             prevBtn.rt.gameObject.SetActive(pageIndex > 0);
             keyRow.gameObject.SetActive(page.keys);
-            jGroup.gameObject.SetActive(page.jKey);
             keyLabelA.text = page.keyA ?? "";
-            keyLabelB.text = page.keyB ?? "";
             selected = tutorialButtons.IndexOf(nextBtn);
             showT = Mathf.Min(showT, .6f);
             game.MenuSetTutorialPage(pageIndex);
@@ -593,17 +586,12 @@ private void RefreshSettings()
         private void UpdateTutorial(float dt, int hover)
         {
             if (LeftPressed() && pageIndex > 0) { PrevPage(); return; }
-            if (RightPressed() || ConfirmPressed()) { NextPage(); return; }
+            bool practice = pageIndex == 1 || pageIndex == 2; // Space is the game key on those pages, so only Enter turns the page
+            if (RightPressed() || (practice ? EnterPressed() : ConfirmPressed())) { NextPage(); return; }
             if (PointerClicked() && hover >= 0) { Activate(tutorialButtons[hover]); return; }
             if (BackPressed()) { LeaveToMain(); return; }
 
-            if (keyRow.gameObject.activeSelf)
-            {
-                fKeyFace.color = FHeld() ? Orange : KeyFace;
-                if (JPressed()) jFlash = .18f;
-                jFlash -= dt;
-                jKeyFace.color = jFlash > 0f ? Orange : KeyFace;
-            }
+            if (keyRow.gameObject.activeSelf) fKeyFace.color = SpaceHeld() ? Orange : KeyFace;
         }
 
         private static void Activate(Btn b)
@@ -716,21 +704,22 @@ private void RefreshSettings()
 #endif
         }
 
-        private static bool FHeld()
+        private static bool SpaceHeld()
         {
 #if ENABLE_INPUT_SYSTEM
-            return Keyboard.current != null && Keyboard.current.fKey.isPressed;
+            return Keyboard.current != null && Keyboard.current.spaceKey.isPressed;
 #else
-            return Input.GetKey(KeyCode.F);
+            return Input.GetKey(KeyCode.Space);
 #endif
         }
 
-        private static bool JPressed()
+        // Enter only: on the practice pages Space is the game key, so it must not turn the page
+        private static bool EnterPressed()
         {
 #if ENABLE_INPUT_SYSTEM
-            return Keyboard.current != null && Keyboard.current.jKey.wasPressedThisFrame;
+            return Keyboard.current != null && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame);
 #else
-            return Input.GetKeyDown(KeyCode.J);
+            return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
 #endif
         }
     }
