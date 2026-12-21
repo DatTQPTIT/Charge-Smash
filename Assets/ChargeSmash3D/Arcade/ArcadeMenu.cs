@@ -56,6 +56,10 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private RectTransform canvasRect, mainRoot, settingsRoot, tutorialRoot, keyRow, jGroup;
         private Image dim, fKeyFace, jKeyFace;
         private Text splashText;
+        private Image logoImage;
+        private ArcadeLevelSelect levelSelect;
+        private static Sprite btnDefault, btnSelected;
+        private const float BtnPpu = 1.8f; // Figma 2x sprites on the 1600 x 900 menu canvas
         private Text titleText, highScoreText, settingsValue, settingsDesc, tutTitle, tutBody, tutPageText, keyLabelA, keyLabelB;
         private Btn toggleBtn, skipBtn, prevBtn, nextBtn;
 
@@ -99,6 +103,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             BuildMain();
             BuildSettings();
             BuildTutorial();
+            levelSelect = ArcadeLevelSelect.Create(game, this);
             SetView(View.Hidden);
         }
 
@@ -152,10 +157,23 @@ namespace ChargeAndSmash.ThreeD.Arcade
             inner.offsetMin = new Vector2(3f, 3f);
             inner.offsetMax = new Vector2(-3f, -3f);
             Image fill = ArcadeUi.Fill(inner, primary ? new Color(1f, .72f, .2f, .95f) : ArcadeUi.Panel);
+            if (btnDefault == null) btnDefault = ArcadeHudKit.Sprite("ui_btn_default");
+            if (btnSelected == null) btnSelected = ArcadeHudKit.Sprite("ui_btn_selected");
+            bool skin = btnDefault != null && btnSelected != null;
+            if (skin)
+            {
+                // Figma "Menu / Mechanical key": the sprite is the whole button, the old flat fill goes away
+                border.sprite = btnDefault;
+                border.type = Image.Type.Sliced;
+                border.pixelsPerUnitMultiplier = BtnPpu;
+                border.color = Color.white;
+                fill.color = new Color(0f, 0f, 0f, 0f);
+                rt.sizeDelta = new Vector2(Mathf.Max(size.x, 470f), Mathf.Max(size.y, 84f));
+            }
             Text label = ArcadeUi.StretchLabel(inner, "Label", fontSize, TextAnchor.MiddleCenter,
-                primary ? new Color(.1f, .07f, .02f) : Color.white, font, !primary);
+                skin ? ArcadeHudKit.Cream : (primary ? new Color(.1f, .07f, .02f) : Color.white), skin ? ArcadeHudKit.Value : font, !primary && !skin);
             label.text = text;
-            return new Btn { rt = rt, border = border, fill = fill, label = label, click = click, primary = primary };
+            return new Btn { rt = rt, border = border, fill = fill, label = label, click = click, primary = primary && !skin };
         }
 
         private void BuildMain()
@@ -165,6 +183,17 @@ namespace ChargeAndSmash.ThreeD.Arcade
             titleText = ArcadeUi.Label(mainRoot, "Title", C, new Vector2(0f, 235f), new Vector2(1500f, 150f), 118,
                 TextAnchor.MiddleCenter, ArcadeUi.Gold, font, true);
             titleText.text = "CHARGE & SMASH";
+            Sprite logo = ArcadeHudKit.Sprite("ui_logo");
+            if (logo != null)
+            {
+                // Figma "07 Brand / Charge&Smash logo" replaces the text title
+                RectTransform lr = ArcadeUi.Rect(mainRoot, "Logo", C, C, new Vector2(0f, 262f), new Vector2(620f, 358f));
+                logoImage = lr.gameObject.AddComponent<Image>();
+                logoImage.sprite = logo;
+                logoImage.preserveAspect = true;
+                logoImage.raycastTarget = false;
+                titleText.gameObject.SetActive(false);
+            }
             Outline outline = titleText.GetComponent<Outline>();
             outline.effectDistance = new Vector2(4f, -4f);
             outline.effectColor = new Color(.25f, .08f, 0f, .95f);
@@ -174,16 +203,19 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
             Text sub = ArcadeUi.Label(mainRoot, "Subtitle", C, new Vector2(0f, 142f), new Vector2(700f, 40f), 30,
                 TextAnchor.MiddleCenter, ArcadeUi.GoldText, font, true);
-            sub.text = "ARCADE  •  120 GIÂY";
-            ArcadeUi.Fill(ArcadeUi.Rect(mainRoot, "Bar L", C, C, new Vector2(-330f, 142f), new Vector2(150f, 4f)), ArcadeUi.Gold);
-            ArcadeUi.Fill(ArcadeUi.Rect(mainRoot, "Bar R", C, C, new Vector2(330f, 142f), new Vector2(150f, 4f)), ArcadeUi.Gold);
+            sub.text = "CHẾ ĐỘ LEVEL  •  " + ArcadeLevels.Count + " MÀN";
+            sub.font = ArcadeHudKit.Label;
+            sub.fontSize = 24;
+            sub.rectTransform.anchoredPosition = new Vector2(0f, 68f);
+            ArcadeUi.Fill(ArcadeUi.Rect(mainRoot, "Bar L", C, C, new Vector2(-300f, 68f), new Vector2(150f, 3f)), ArcadeUi.Gold);
+            ArcadeUi.Fill(ArcadeUi.Rect(mainRoot, "Bar R", C, C, new Vector2(300f, 68f), new Vector2(150f, 3f)), ArcadeUi.Gold);
 
             mainButtons.Clear();
-            mainButtons.Add(MakeBtn(mainRoot, "CHƠI", C, new Vector2(0f, 40f), new Vector2(440f, 78f), 42, true, OnPlay));
-            mainButtons.Add(MakeBtn(mainRoot, "HƯỚNG DẪN", C, new Vector2(0f, -60f), new Vector2(440f, 78f), 34, false, OnTutorialButton));
-            mainButtons.Add(MakeBtn(mainRoot, "CÀI ĐẶT", C, new Vector2(0f, -160f), new Vector2(440f, 78f), 34, false, OnSettingsButton));
+            mainButtons.Add(MakeBtn(mainRoot, "CHƠI", C, new Vector2(0f, -5f), new Vector2(440f, 78f), 42, true, OnPlay));
+            mainButtons.Add(MakeBtn(mainRoot, "HƯỚNG DẪN", C, new Vector2(0f, -100f), new Vector2(440f, 78f), 36, false, OnTutorialButton));
+            mainButtons.Add(MakeBtn(mainRoot, "CÀI ĐẶT", C, new Vector2(0f, -195f), new Vector2(440f, 78f), 36, false, OnSettingsButton));
             if (Application.platform != RuntimePlatform.WebGLPlayer) // a browser tab cannot be closed from the game
-                mainButtons.Add(MakeBtn(mainRoot, "THOÁT GAME", C, new Vector2(0f, -260f), new Vector2(440f, 78f), 34, false, OnQuit));
+                mainButtons.Add(MakeBtn(mainRoot, "THOÁT GAME", C, new Vector2(0f, -290f), new Vector2(440f, 78f), 36, false, OnQuit));
 
             highScoreText = ArcadeUi.Label(mainRoot, "High score", C, new Vector2(0f, -258f), new Vector2(700f, 36f), 26,
                 TextAnchor.MiddleCenter, ArcadeUi.Cream, font, true);
@@ -335,9 +367,11 @@ private void RefreshSettings()
         }
 
         // ================================================================ actions
+        // CHƠI opens the level select (the endless Arcade is a button there); HƯỚNG DẪN replays level 1, which is the tutorial.
         private void OnPlay()
         {
             replay = false;
+            if (levelSelect != null) { Hide(); levelSelect.Open(); return; }
             if (PlayerPrefs.GetInt(TutorialKey, 0) == 0) BeginTutorial();
             else StartGame();
         }
@@ -345,6 +379,7 @@ private void RefreshSettings()
         private void OnTutorialButton()
         {
             replay = true;
+            if (levelSelect != null) { Hide(); game.StartLevel(1); return; }
             BeginTutorial();
         }
 
@@ -570,6 +605,11 @@ private void RefreshSettings()
 
             List<Btn> now = Current();
             if (now != null) AnimateButtons(now, dt);
+            if (view == View.Main && logoImage != null)
+            {
+                float lp = 1f + .018f * Mathf.Sin(Time.unscaledTime * 2.2f);
+                logoImage.rectTransform.localScale = new Vector3(lp, lp, 1f);
+            }
             if (view == View.Main && titleText != null)
             {
                 float pulse = 1f + .025f * Mathf.Sin(Time.unscaledTime * 2.2f);
@@ -619,6 +659,15 @@ private void RefreshSettings()
                 Btn b = list[i];
                 float target = i == selected ? 1f : 0f;
                 b.hover = Mathf.MoveTowards(b.hover, target, dt * 9f);
+                if (b.border != null && b.border.sprite != null && btnSelected != null)
+                {
+                    b.border.sprite = b.hover > .5f ? btnSelected : btnDefault;
+                    b.border.color = Color.white;
+                    b.label.color = Color.Lerp(ArcadeHudKit.Cream, ArcadeHudKit.Active, b.hover);
+                    float ks = 1f + .05f * b.hover;
+                    b.rt.localScale = new Vector3(ks, ks, 1f);
+                    continue;
+                }
                 Color baseFill = b.primary ? new Color(1f, .72f, .2f, .95f) : ArcadeUi.Panel;
                 Color hotFill = b.primary ? new Color(1f, .84f, .42f, 1f) : new Color(.18f, .13f, .05f, .96f);
                 b.fill.color = Color.Lerp(baseFill, hotFill, b.hover);

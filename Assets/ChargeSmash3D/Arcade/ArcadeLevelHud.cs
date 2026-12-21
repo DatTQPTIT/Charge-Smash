@@ -1,0 +1,232 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ChargeAndSmash.ThreeD.Arcade
+{
+    // ======================================================================================
+    //  LEVEL HUD - the "02 Gameplay / ACTIVE" frame of the Figma file.
+    //  top-left SCORE (power line = progress to the score target), top-centre LEVEL n + target,
+    //  top-right COMBO, objective cards stacked under the combo, feedback banner in the middle.
+    //  No clock on screen: the play time is only shown on the result screen.
+    // ======================================================================================
+    public sealed class ArcadeLevelHud : MonoBehaviour
+    {
+        private const float M = 28f * ArcadeHudKit.F; // Figma margin 28 px
+
+        private ArcadeGame game;
+        private Canvas canvas;
+        private CanvasGroup group;
+        private RectTransform root;
+        private ArcadeHudKit.Meter scoreMeter, levelMeter, comboMeter;
+        private ArcadeHudKit.Banner banner;
+        private Image scrim;
+        private readonly List<ArcadeHudKit.ObjectiveCard> cards = new List<ArcadeHudKit.ObjectiveCard>();
+        private readonly List<float> cardReveal = new List<float>();
+        private ArcadeLevelDef def;
+        private float shownScore, scorePop, comboPop, bannerT, bannerHold, visible, visibleTarget;
+        private int lastCombo;
+        private bool objectivesShown;
+        private string scoreLabel = "SCORE";
+
+        public RectTransform ScoreRect => scoreMeter != null ? scoreMeter.root : null;
+        public RectTransform LevelRect => levelMeter != null ? levelMeter.root : null;
+        public RectTransform ComboRect => comboMeter != null ? comboMeter.root : null;
+        public RectTransform BannerRect => banner != null ? banner.root : null;
+        public int CardCount => cards.Count;
+        public RectTransform CardRect(int i) => i >= 0 && i < cards.Count ? cards[i].root : null;
+
+        public static ArcadeLevelHud Create(ArcadeGame owner)
+        {
+            Canvas c = ArcadeHudKit.MakeCanvas("Level HUD Canvas", 60);
+            ArcadeLevelHud hud = c.gameObject.AddComponent<ArcadeLevelHud>();
+            hud.game = owner;
+            hud.canvas = c;
+            hud.group = c.GetComponent<CanvasGroup>();
+            hud.Build();
+            return hud;
+        }
+
+        private void Build()
+        {
+            root = (RectTransform)canvas.transform;
+            // "Top readability scrim"
+            RectTransform s = ArcadeHudKit.Rect(root, "Top readability scrim", new Vector2(.5f, 1f), new Vector2(.5f, 1f), Vector2.zero, new Vector2(0f, 150f * ArcadeHudKit.F));
+            s.anchorMin = new Vector2(0f, 1f);
+            s.anchorMax = new Vector2(1f, 1f);
+            s.sizeDelta = new Vector2(0f, 150f * ArcadeHudKit.F);
+            scrim = ArcadeHudKit.Fill(s, new Color(0f, 0f, 0f, .22f));
+
+            scoreMeter = ArcadeHudKit.MakeMeter(root, "Meter / Score", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(M, -M + 6f), 248f, "SCORE");
+            scoreMeter.label.color = ArcadeHudKit.LabelGrey;
+            scoreMeter.label.alignment = TextAnchor.UpperLeft;
+            scoreMeter.value.alignment = TextAnchor.LowerLeft;
+            ArcadeHudKit.EnableProgress(scoreMeter);
+
+            levelMeter = ArcadeHudKit.MakeMeter(root, "Meter / Level", new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0f, -M + 6f), 282f, "LEVEL 1");
+            comboMeter = ArcadeHudKit.MakeMeter(root, "Meter / Combo", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-M, -M + 6f), 282f, "COMBO");
+
+            banner = ArcadeHudKit.MakeBanner(root, "Feedback", new Vector2(.5f, 1f), new Vector2(0f, -(220f + 70f) * ArcadeHudKit.F));
+            banner.group.alpha = 0f;
+            group.alpha = 0f;
+        }
+
+        // ---------------------------------------------------------------- setup per level
+        public void SetLevel(ArcadeLevelDef d)
+        {
+            def = d;
+            foreach (ArcadeHudKit.ObjectiveCard c in cards) if (c.root != null) Destroy(c.root.gameObject);
+            cards.Clear();
+            cardReveal.Clear();
+            float y = -M + 6f - comboMeter.root.sizeDelta.y + 8f;
+            for (int i = 0; i < d.objectives.Count; i++)
+            {
+                ArcadeObjective o = d.objectives[i];
+                ArcadeHudKit.ObjectiveCard c = ArcadeHudKit.MakeObjectiveCard(root, "Objective " + i, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                    new Vector2(-M + 4f, y), o.type, d.forcedFruitVariant == 0);
+                y -= c.root.sizeDelta.y - 14f;
+                c.root.gameObject.SetActive(false);
+                cards.Add(c);
+                cardReveal.Add(0f);
+            }
+            objectivesShown = false;
+            levelMeter.label.text = $"LEVEL {d.number}  •  MỤC TIÊU";
+            shownScore = 0f;
+            lastCombo = 0;
+            HideBanner();
+            Refresh(true);
+        }
+
+        public void SetVisible(bool on) { visibleTarget = on ? 1f : 0f; }
+
+        public void SetScoreLabel(string label) { scoreLabel = label; if (scoreMeter != null) scoreMeter.label.text = label; }
+
+        public void ResetScore() { shownScore = 0f; lastCombo = 0; }
+
+        /// <summary>Shows the objective cards (with a pop) - the tutorial reveals them, the other levels at the start.</summary>
+        public void RevealObjectives(bool instant = false)
+        {
+            objectivesShown = true;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                cards[i].root.gameObject.SetActive(true);
+                cardReveal[i] = instant ? 1f : -.12f * i; // staggered
+            }
+        }
+
+        public void PulseObjective(ArcadeObjectType type)
+        {
+            if (def == null) return;
+            for (int i = 0; i < cards.Count; i++)
+                if (def.objectives[i].type == type) cards[i].pulse = 1f;
+        }
+
+        // ---------------------------------------------------------------- feedback banner ("BẮT ĐẦU!", "CHÍNH XÁC!", "TRƯỢT!")
+        public void ShowBanner(string headline, string subline, Color color, float seconds)
+        {
+            banner.headline.text = headline;
+            banner.headline.color = color;
+            Outline o = banner.headline.GetComponent<Outline>();
+            if (o != null) o.effectColor = new Color(color.r, color.g, color.b, .35f);
+            banner.stripe.color = color;
+            banner.subline.text = subline;
+            bannerT = 0f;
+            bannerHold = Mathf.Max(.4f, seconds);
+        }
+
+        public void HideBanner()
+        {
+            bannerHold = 0f;
+            bannerT = 99f;
+            if (banner != null) banner.group.alpha = 0f;
+        }
+
+        /// <summary>Turns the game's one-line messages into the Figma feedback banner (headline + short sub line).</summary>
+        public void ShowFeedback(string message, Color tint, float seconds)
+        {
+            if (string.IsNullOrEmpty(message)) return;
+            string m = message.ToUpperInvariant();
+            if (m.StartsWith("GIỮ SPACE")) return; // the old start hint: levels have their own tutorial
+            if (m.Contains("KHÔNG ĐỦ LỰC")) { ShowBanner("CHƯA ĐỦ LỰC!", "Giữ SPACE lâu hơn một chút", ArcadeHudKit.Red, 1.1f); return; }
+            if (m.StartsWith("TRƯỢT")) { ShowBanner("TRƯỢT!", "Thả SPACE khi vật nằm dưới búa", ArcadeHudKit.Red, .9f); return; }
+            if (m.Contains("QUÁ NHIỆT") || m.Contains("NỔ TỤ")) { ShowBanner("QUÁ TẢI!", "Tụ đầy 100% • hãy thả sớm hơn", ArcadeHudKit.Red, 1.4f); return; }
+            int plus = message.LastIndexOf('+');
+            if (plus >= 0 && tint.g > .9f)
+            {
+                string pts = message.Substring(plus).Trim();
+                string sub = game != null && game.Combo > 1 ? $"{pts}  •  COMBO ×{game.Multiplier:0.0}" : pts + " ĐIỂM";
+                ShowBanner("CHÍNH XÁC!", sub, ArcadeHudKit.Green, .8f);
+                return;
+            }
+            ShowBanner(message, "", tint, seconds);
+        }
+
+        // ---------------------------------------------------------------- per frame
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            visible = Mathf.MoveTowards(visible, visibleTarget, dt * 5f);
+            group.alpha = visible;
+            if (canvas.enabled != visible > .001f) canvas.enabled = visible > .001f;
+            if (visible <= .001f || game == null) return;
+            Refresh(false);
+
+            // banner: pop in, hold, fade out
+            if (bannerHold > 0f)
+            {
+                bannerT += dt;
+                float a = bannerT < .12f ? bannerT / .12f : (bannerT > bannerHold ? Mathf.Clamp01(1f - (bannerT - bannerHold) / .25f) : 1f);
+                banner.group.alpha = a;
+                float pop = bannerT < .18f ? 1f + .18f * Mathf.Sin(bannerT / .18f * Mathf.PI) : 1f;
+                banner.root.localScale = new Vector3(pop, pop, 1f);
+                if (bannerT > bannerHold + .25f) bannerHold = 0f;
+            }
+
+            // objective cards: elastic pop-in, then a pulse when they count up
+            for (int i = 0; i < cards.Count; i++)
+            {
+                ArcadeHudKit.ObjectiveCard c = cards[i];
+                if (!objectivesShown) continue;
+                cardReveal[i] = Mathf.Min(1f, cardReveal[i] + dt * 2.6f);
+                float t = Mathf.Clamp01(cardReveal[i]);
+                float back = t <= 0f ? 0f : 1f + 2.2f * Mathf.Pow(t - 1f, 3f) + 1.2f * Mathf.Pow(t - 1f, 2f);
+                c.pulse = Mathf.MoveTowards(c.pulse, 0f, dt * 3f);
+                float s = back * (1f + .12f * c.pulse);
+                c.root.localScale = new Vector3(s, s, 1f);
+            }
+        }
+
+        private void Refresh(bool instant)
+        {
+            if (game == null || def == null) return;
+            int score = game.Score;
+            if (instant || score < shownScore) shownScore = score;
+            shownScore = Mathf.MoveTowards(shownScore, score, Mathf.Max(80f, (score - shownScore) * 8f) * Time.unscaledDeltaTime);
+            scoreMeter.value.text = Mathf.RoundToInt(shownScore).ToString("N0");
+            scoreMeter.label.text = scoreLabel;
+            scoreMeter.SetProgress(game.LevelScoring ? shownScore / Mathf.Max(1f, def.scoreTarget) : 0f);
+            float sp = 1f + .1f * Mathf.Clamp01((score - shownScore) / 300f);
+            scoreMeter.value.rectTransform.localScale = new Vector3(sp, sp, 1f);
+
+            levelMeter.value.text = def.scoreTarget.ToString("N0") + " <size=30>ĐIỂM</size>";
+
+            int combo = game.Combo;
+            if (combo > lastCombo) comboPop = 1f;
+            lastCombo = combo;
+            comboPop = Mathf.MoveTowards(comboPop, 0f, Time.unscaledDeltaTime * 4f);
+            comboMeter.value.text = $"{combo}   <color=#FFCB37>×{game.Multiplier:0.0}</color>";
+            float cs = 1f + .2f * comboPop * comboPop;
+            comboMeter.value.rectTransform.localScale = new Vector3(cs, cs, 1f);
+            comboMeter.value.color = combo == 0 ? new Color(ArcadeHudKit.Cream.r, ArcadeHudKit.Cream.g, ArcadeHudKit.Cream.b, .6f) : ArcadeHudKit.Cream;
+
+            for (int i = 0; i < cards.Count; i++)
+            {
+                ArcadeObjective o = def.objectives[i];
+                int have = Mathf.Min(game.ObjectiveCount(i), o.count);
+                bool done = have >= o.count;
+                cards[i].progress.text = done ? $"<color=#A5E77B>{have}/{o.count}</color>" : $"{have}/{o.count}";
+                cards[i].label.text = done ? "<color=#A5E77B>HOÀN THÀNH</color>" : "MỤC TIÊU";
+            }
+        }
+    }
+}

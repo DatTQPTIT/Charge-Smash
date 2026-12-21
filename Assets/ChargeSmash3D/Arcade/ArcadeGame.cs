@@ -145,8 +145,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
             public Vector3 baseScale = Vector3.one;
             public float zoom = 1f;
             public int variant;
-            public bool falling, binned;
+            public bool falling, binned, knocked;
             public Vector3 fallVel, fallSpin;
+            public float knockT, knockArc;
+            public Vector3 knockStart, knockEnd;
+            public Vector2 knockHud;
         }
 
         private sealed class Popup
@@ -345,17 +348,22 @@ private void Update()
             began = true;
 
             float dt = Time.deltaTime;
-            sessionElapsed += dt;
-            if (sessionElapsed >= sessionSeconds)
+            if (!(levelMode && beltFrozen)) sessionElapsed += dt;
+            if (levelMode) LevelTick(now, dt);
+            else if (sessionElapsed >= sessionSeconds)
             {
                 sessionElapsed = sessionSeconds;
                 EndSession(now);
                 return;
             }
+            if (gameOver) return; // a level can be won inside LevelTick
 
             // Slow-mo slows the belt (and the schedule), fever speeds it up. Charging, the clock and the buff timers keep real time.
-            songBeat += dt * BeltScale / Crotchet;
-            director.Update(dt, songBeat);
+            if (!(levelMode && beltFrozen))
+            {
+                songBeat += dt * BeltScale / Crotchet;
+                director.Update(dt, songBeat);
+            }
             DrainDirectorRemovals();
             SpawnDueItems();
             TrackBuffEdges();
@@ -504,7 +512,7 @@ private void Update()
             float bestDistance = reach;
             foreach (MovingItem item in items)
             {
-                if (item.resolved || item.visual == null) continue;
+                if (item.resolved || item.knocked || item.visual == null) continue;
                 if (ignoreHazards && item.spec.isHazard) continue;
                 float distance = Mathf.Abs(ItemX(item) - HammerX);
                 if (distance > bestDistance) continue;
@@ -577,6 +585,8 @@ private void Update()
         {
             // Space is the only key: press = start charging (or slam during fever), hold = keep charging, release = discharge into the hammer
             if (!ChargePressedThisFrame()) return;
+            bool demoPress = debugChargeHeld && !prevDebugCharge; // the tutorial charging by itself
+            if (levelMode && levelInputLocked && !demoPress) return;
             if (FeverActive) { FeverSmash(now); return; }
             if (phase == Phase.Idle) StartCharge(); // not while the hammer is rising, holding or falling
         }
@@ -599,26 +609,26 @@ private void Update()
             {
                 case Phase.Charging:
                 {
-                    heldSeconds += dt;
+                    if (!(levelMode && levelChargeFrozen)) heldSeconds += dt;
                     energy = ArcadeRc.Voltage(heldSeconds, tau);
 
 
-                    // thermal overcharge: sitting at 100 % for too long blows the capacitor
+                    // thermal overcharge: sitting at 100 % for too long blows the capacitor (levels: touching 100 % is enough)
                     if (energy >= fullThreshold)
                     {
                         fullTimer += dt;
-                        if (fullTimer > thermalSeconds) { ThermalOvercharge(now); break; }
+                        if (fullTimer > (LevelInstantOverload ? 0f : thermalSeconds)) { ThermalOvercharge(now); break; }
                     }
                     else fullTimer = 0f;
 
-                    if (!ChargeHeld()) ReleaseCharge(now);
+                    if (!ChargeHeld() && !(levelMode && levelChargeFrozen)) ReleaseCharge(now);
                     break;
                 }
                 case Phase.Transferring:
                     if (now - transferStart >= riseDuration) phase = Phase.Armed;
                     break;
                 case Phase.Armed: // short pause at the top, then the hammer comes down by itself
-                    if (now - transferStart >= riseDuration + ArcadeTiming.HoldSeconds) StartDrop(now);
+                    if (now - transferStart >= riseDuration + ArcadeTiming.HoldSeconds && !(levelMode && levelHoldHammer)) StartDrop(now);
                     break;
                 case Phase.Dropping:
                     if (now - dropStart >= ArcadeTiming.DropSeconds) Impact(now);
@@ -657,6 +667,7 @@ private void Update()
         {
             ArcadeTracking.ChargeOverload(heldSeconds, paralysisSeconds, thermalSeconds);
             Paralyze(now);
+            LevelImpact("overload", ArcadeObjectType.Soft, 0, 1f);
             stats.overheats++;
             director.PushBackUpcoming(songBeat);
             ShowFeedback($"QUÁ NHIỆT!  NỔ TỤ  •  TÊ LIỆT {paralysisSeconds:0.0}s", new Color(1f, .35f, .31f), paralysisSeconds + .4);
@@ -713,6 +724,7 @@ private void Update()
                 ArcadeTracking.ComboLost(combo);
                 combo = 0;
                 stats.whiffs++;
+                LevelImpact("whiff", ArcadeObjectType.Soft, 0, stored);
                 ArcadeTracking.Smash(null, null, stored, "empty_miss", double.NaN, combo, 0, false);
                 ShowFeedback("TRƯỢT", new Color(1f, .65f, .27f), .9);
                 UpdateHud();
@@ -749,6 +761,7 @@ private void Update()
                 ArcadeTracking.ComboLost(combo);
                 combo = 0;
                 stats.weakHits++;
+                LevelImpact("weak", spec.type, 0, stored);
                 OnWeakFx(target.visual != null ? target.visual.transform.position : new Vector3(HammerX, ObjectY, 0f));
                 ArcadeTracking.Smash(target.sched, spec, stored, "weak_underkill", pendingBeatOffset, combo, 0, false);
                 ShowFeedback($"KHÔNG ĐỦ LỰC  {have}% < {need}%", new Color(1f, .65f, .27f), 1.3);
@@ -773,6 +786,7 @@ private void Update()
             Smash(target);
             ShowFeedback($"{spec.name}  +{earned}", new Color(.68f, 1f, .46f), 1.0);
             UpdateHud();
+            LevelImpact("smash", spec.type, earned, stored);
 
             if (spec.isFrenzy) BeginFever(now);
             else if (spec.isFreeze) BeginFreeze();
@@ -906,6 +920,7 @@ private void Update()
             canvas = canvas.rootCanvas;
             Font font = scoreText != null ? scoreText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             hudFont = font;
+            ArcadeSpaceKeyHud.Ensure(this); // on-screen SPACE key: always visible, animates when Space is pressed
 
             string[] legacy =
             {
@@ -1083,6 +1098,13 @@ private void ShowFeedback(string message, Color tint, double seconds)
             {
                 if (message.Contains("<")) message = "KHÔNG ĐỦ LỰC  •  SẠC LÂU HƠN!";
                 else if (message.Contains("J")) message = "BÚA SẴN SÀNG  •  BẤM J ĐỂ ĐẬP";
+            }
+            if (levelMode && levelHud != null)
+            {
+                levelHud.ShowFeedback(message, tint, (float)seconds);
+                if (feedbackText != null) feedbackText.text = "";
+                feedbackUntil = Now + seconds;
+                return;
             }
             if (feedbackText != null)
             {
@@ -1375,15 +1397,16 @@ private void SampleTelemetry(float dt)
         private void LateUpdate()
         {
             if (cam == null) return;
+            Vector3 basePos = cameraBasePosition + CameraFocusOffset();
             if (shakeAmount > .002f)
             {
-                cam.transform.position = cameraBasePosition + new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0f) * shakeAmount;
+                cam.transform.position = basePos + new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0f) * shakeAmount;
                 shakeAmount *= Mathf.Exp(-Time.deltaTime * 14f);
             }
             else
             {
                 shakeAmount = 0f;
-                cam.transform.position = cameraBasePosition;
+                cam.transform.position = basePos;
             }
         }
 
@@ -1426,7 +1449,7 @@ private void SampleTelemetry(float dt)
                 if (!show) continue;
                 float x = ItemX(item);
                 Vector2 pos;
-                if (WorldToHud(new Vector3(x, ObjectY + 1.4f, 0f), out pos)) item.tag.rectTransform.anchoredPosition = pos;
+                if (WorldToHud(new Vector3(x, ObjectY + 1.15f + .35f * CategoryScale(item.spec.type), 0f), out pos)) item.tag.rectTransform.anchoredPosition = pos;
                 if (item.spec.isHazard)
                     item.tag.color = new Color(.85f, .55f, 1f);
                 else
@@ -1491,6 +1514,7 @@ private void SampleTelemetry(float dt)
 #else
             bool real = Input.GetKey(KeyCode.Space);
 #endif
+            if (levelMode && levelInputLocked) return debugChargeHeld; // tutorial demo: the real key is ignored
             return real || debugChargeHeld;
         }
 

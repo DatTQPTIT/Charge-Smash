@@ -57,7 +57,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         public bool IsInMenu => holdForMenu;
 
         // the belt starts slowly so the player can learn to read the capacitor, then speeds up (see ArcadeTiming.Pace)
-        private float BeltScale => (FreezeActive ? freezeSpeed : 1f) * (FeverActive ? feverBeltSpeed : 1f) * ArcadeTiming.Pace(sessionElapsed);
+        private float BeltScale => (FreezeActive ? freezeSpeed : 1f) * (FeverActive ? feverBeltSpeed : 1f) * (levelMode ? LevelPace(sessionElapsed) : ArcadeTiming.Pace(sessionElapsed));
 
         // ================================================================ setup
         private void InitExtras()
@@ -162,7 +162,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             hudMode = mode;
             if (hudGroup != null) hudGroup.alpha = mode == HudMode.Hidden ? 0f : 1f;
-            bool full = mode == HudMode.Game;
+            bool full = mode == HudMode.Game && !levelMode; // levels draw their own HUD (ArcadeLevelHud)
             if (scoreText != null) scoreText.gameObject.SetActive(full);
             if (comboText != null) comboText.gameObject.SetActive(full);
             if (feedbackText != null) feedbackText.gameObject.SetActive(full);
@@ -174,6 +174,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         /// <summary>Back to the idle machine behind the main menu.</summary>
         public void MenuEnterMain()
         {
+            ExitLevelMode();
             holdForMenu = true;
             practiceMode = false;
             forcePercent = false;
@@ -185,6 +186,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         /// <summary>Start a real 120 s run.</summary>
         public void MenuStartGame()
         {
+            ExitLevelMode();
             practiceMode = false;
             forcePercent = false;
             SetShowcase(false);

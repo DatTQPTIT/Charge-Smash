@@ -24,7 +24,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         public static float CycleSeconds(float energy) { return RiseSeconds(energy) + HoldSeconds + DropSeconds; }
 
         // ---- belt pace: slow at first so the player can read the capacitor, then it speeds up ----
-        public const float PaceStart = .62f, PaceMid = 1.0f, PaceEnd = 1.18f;
+        public const float PaceStart = .5f, PaceMid = .8f, PaceEnd = .95f;
         public const float IntroSeconds = 10f, MidSeconds = 70f, EndSeconds = 120f;
 
         /// <summary>Belt speed multiplier at a given session time (seconds).</summary>

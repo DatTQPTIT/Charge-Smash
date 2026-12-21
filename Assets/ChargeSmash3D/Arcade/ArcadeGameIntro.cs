@@ -32,7 +32,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private void UpdateIntro(double now)
         {
             if (hudCanvas == null) return;
-            bool running = !holdForMenu && !gameOver;
+            bool running = !holdForMenu && !gameOver && !levelMode; // levels open with their own tutorial / banner
             int ph = -1;
             double local = 0;
             float dur = 1f;

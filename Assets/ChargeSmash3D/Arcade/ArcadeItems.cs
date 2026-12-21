@@ -41,6 +41,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             int count = VariantCount(type);
             if (count <= 1 || (int)type > 2) return 0;
+            int forced = LevelForcedVariant(type);
+            if (forced >= 0) return Mathf.Min(forced, count - 1);
             int v = Random.Range(0, count);
             if (v == lastVariant[(int)type]) v = (v + 1 + Random.Range(0, count - 1)) % count; // never the same look twice in a row
             lastVariant[(int)type] = v;
@@ -93,6 +95,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 case ArcadeObjectType.Medium: BuildCan(root.transform, bodyGo.transform, variant); break;
                 default: BuildGem(root.transform, bodyGo.transform, variant); break;
             }
+            root.transform.localScale = Vector3.one * CategoryScale(type);
             return root;
         }
 
@@ -613,6 +616,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (old != null) Destroy(old);
             splat = gameObject.AddComponent<ArcadeSplat>();
             splat.Init(hudCanvas);
+            InitScreenFx();
             BuildTrashBin();
         }
 
@@ -788,7 +792,9 @@ private void BuildTrashBin()
                 float x = ItemX(item);
                 if (item.visual != null)
                 {
+                    CheckKnock(item, x, now);
                     if (item.falling) UpdateFalling(item);
+                    else if (item.knocked) UpdateKnock(item);
                     else
                     {
                         // after the hammer the item slides towards the camera so it clears the pedestal, then falls off the front of the belt
@@ -820,7 +826,7 @@ private void BuildTrashBin()
                     OnPassedHammer(item);
                 }
 
-                if (!item.falling && !item.resolved && item.visual != null && x < BeltEndX) StartFall(item);
+                if (!item.falling && !item.knocked && !item.resolved && item.visual != null && x < BeltEndX) StartFall(item);
 
                 if (item.resolved || item.binned || (item.visual == null && x < BeltEndX - 3f))
                 {
@@ -837,6 +843,7 @@ private void BuildTrashBin()
             stainStart = -100.0;
             UpdateHammerStain(Now);
             if (splat != null) splat.Clear();
+            if (screenFx != null) screenFx.Clear();
         }
 
         // ================================================================ sounds for the objects

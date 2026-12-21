@@ -22,6 +22,28 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private readonly List<Renderer> capMarkRenderers = new List<Renderer>();
         private readonly List<Material> capMarkMats = new List<Material>();
         private readonly List<TextMesh> capLabels = new List<TextMesh>();
+        private readonly List<List<GameObject>> capMarkGroups = new List<List<GameObject>>();
+        private bool[] capMarkVisible = { true, true, true };
+        private float[] capMarkPulse = { 0f, 0f, 0f };
+
+        /// <summary>Which of the 30 / 50 / 70 % marks are drawn on the capacitor (levels show only the ones they teach).</summary>
+        public void SetCapacitorMarks(bool m30, bool m50, bool m70)
+        {
+            capMarkVisible = new[] { m30, m50, m70 };
+            for (int i = 0; i < capMarkGroups.Count; i++)
+                foreach (GameObject g in capMarkGroups[i]) if (g != null) g.SetActive(capMarkVisible[i]);
+        }
+
+        /// <summary>Makes a mark blink (tutorial highlight).</summary>
+        public void PulseCapacitorMark(int index, float seconds) { if (index >= 0 && index < 3) capMarkPulse[index] = seconds; }
+
+        public Vector3 CapacitorMarkWorld(int index)
+        {
+            if (capRoot == null) return Vector3.zero;
+            return capRoot.TransformPoint(new Vector3(0f, WinBottom + WinHeight * Thresholds[Mathf.Clamp(index, 0, 2)], -CapRadius - .1f));
+        }
+
+        public Vector3 CapacitorWorld => capRoot != null ? capRoot.position + Vector3.up * 1.4f : new Vector3(CapX, 0f, CapZ);
         private LineRenderer[] capArcs;
         private float capArcTimer;
 
@@ -104,6 +126,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             capMarkRenderers.Clear();
             capMarkMats.Clear();
             capLabels.Clear();
+            capMarkGroups.Clear();
             for (int i = 0; i < Thresholds.Length; i++)
             {
                 float y = WinBottom + WinHeight * Thresholds[i];
@@ -113,8 +136,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 capMarkRenderers.Add(mark.GetComponent<Renderer>());
                 capMarkMats.Add(markMat);
                 // side notches so the mark is easy to line up from a distance
-                Part(capRoot, PrimitiveType.Cube, "Notch L", new Vector3(-.55f, y, zf - .03f), new Vector3(.22f, .07f, .02f), Vector3.zero, markMat);
-                Part(capRoot, PrimitiveType.Cube, "Notch R", new Vector3(.55f, y, zf - .03f), new Vector3(.22f, .07f, .02f), Vector3.zero, markMat);
+                GameObject notchL = Part(capRoot, PrimitiveType.Cube, "Notch L", new Vector3(-.55f, y, zf - .03f), new Vector3(.22f, .07f, .02f), Vector3.zero, markMat);
+                GameObject notchR = Part(capRoot, PrimitiveType.Cube, "Notch R", new Vector3(.55f, y, zf - .03f), new Vector3(.22f, .07f, .02f), Vector3.zero, markMat);
+                capMarkGroups.Add(new List<GameObject> { mark, notchL, notchR });
 
                 GameObject label = new GameObject("Mark label " + i);
                 label.transform.SetParent(capRoot, false);
@@ -244,8 +268,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (capRoot == null) return;
             float e = Mathf.Clamp01(shown);
             bool fever = FeverActive;
-            bool danger = phase == Phase.Charging && fullTimer > 0f;
-            float dangerK = danger ? Mathf.Clamp01(fullTimer / thermalSeconds) : 0f;
+            bool danger = phase == Phase.Charging && (fullTimer > 0f || (LevelInstantOverload && energy >= .86f));
+            float dangerK = !danger ? 0f : LevelInstantOverload ? Mathf.InverseLerp(.86f, fullThreshold, energy) : Mathf.Clamp01(fullTimer / thermalSeconds);
             bool blown = phase == Phase.Locked || overFlash > 0f;
 
             Color c = fever ? CapGold : CapColor(e);
@@ -273,13 +297,22 @@ namespace ChargeAndSmash.ThreeD.Arcade
             {
                 bool reached = e + .0001f >= Thresholds[i] && e > 0f;
                 Color mc = reached ? new Color(1f, .93f, .35f) : Color.white;
+                Color em = reached ? new Color(1.6f, 1.3f, .3f) : new Color(.45f, .45f, .45f);
+                if (capMarkPulse[i] > 0f)
+                {
+                    capMarkPulse[i] -= Time.unscaledDeltaTime;
+                    float k = .5f + .5f * Mathf.Sin(Time.unscaledTime * 12f);
+                    mc = Color.Lerp(mc, new Color(1f, .8f, .2f), k);
+                    em = Color.Lerp(em, new Color(3f, 2.2f, .4f), k);
+                }
                 capMarkMats[i].SetColor("_BaseColor", mc);
-                capMarkMats[i].SetColor("_EmissionColor", reached ? new Color(1.6f, 1.3f, .3f) : new Color(.45f, .45f, .45f));
+                capMarkMats[i].SetColor("_EmissionColor", em);
             }
             bool pct = PercentVisible;
             for (int i = 0; i < capLabels.Count; i++)
             {
-                if (capLabels[i].gameObject.activeSelf != pct) capLabels[i].gameObject.SetActive(pct);
+                bool lab = pct && capMarkVisible[i];
+                if (capLabels[i].gameObject.activeSelf != lab) capLabels[i].gameObject.SetActive(lab);
                 capLabels[i].color = e + .0001f >= Thresholds[i] && e > 0f ? new Color(1f, .93f, .35f) : new Color(1f, 1f, 1f, .85f);
             }
             if (capReadout != null)
