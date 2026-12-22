@@ -6,9 +6,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
     // ======================================================================================
     //  LEVEL MODE - data
     //  Every level re-uses the Arcade mechanics (hold Space = charge, release = the hammer smashes by itself).
-    //  * Main win condition: reach the score target. There is no countdown: the clock only measures play time,
-    //    shown on the result screen. (timeLimitSeconds is there for harder levels later; 0 = no limit.)
-    //  * Stars: 1 = score target, 2 = + every object goal, 3 = + finished within parSeconds.
+    //  * Level 1: the tutorial, then one minute of free play with fruit. No clock on screen, always 3 stars.
+    //  * Levels 2-4: one kind of object each (fruit / cans / gems) against a countdown (timeLimitSeconds).
+    //    Stars come from the score when time is up: starScores = { 1 star, 2 stars, 3 stars }.
+    //    No star at all = Lose, at least 1 star = Win. The next level unlocks after a win.
+    //  * No special objects (Pin No, freeze, fever) in these levels: the director only schedules allowedTypes.
     //  * Touching 100 % blows the capacitor at once (no grace time), see ArcadeGame.LevelInstantOverload.
     //  Tune the numbers here; nothing else has to change.
     // ======================================================================================
@@ -25,9 +27,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
     {
         public int number;
         public string title;
-        public int scoreTarget;
-        public float parSeconds;                // 3rd star: win within this play time
-        public float timeLimitSeconds;          // 0 = no limit (every level for now)
+        public int scoreTarget;                 // = the score of the first star (shown as the goal)
+        public int[] starScores = { 0, 0, 0 }; // score needed for 1 / 2 / 3 stars
+        public bool alwaysThreeStars;           // level 1: free play, 3 stars whatever the score
+        public bool showTimer = true;           // false: no clock on screen (level 1)
+        public float parSeconds;                // (unused)
+        public float timeLimitSeconds;          // play time of the level (0 = no limit); the level ends when it runs out
         public ArcadeObjectType[] allowedTypes;
         public List<ArcadeObjective> objectives = new List<ArcadeObjective>();
         public bool[] marks = { true, true, true }; // which of the 30 / 50 / 70 % marks the capacitor shows
@@ -41,9 +46,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
     public static class ArcadeLevels
     {
-        private const string StarsKey = "ChargeSmash_Level{0}_Stars";
-        private const string TimeKey = "ChargeSmash_Level{0}_BestTime";
-        private const string ScoreKey = "ChargeSmash_Level{0}_BestScore";
+        private const string StarsKey = "ChargeSmash_V2_Level{0}_Stars";
+        private const string TimeKey = "ChargeSmash_V2_Level{0}_BestTime";
+        private const string ScoreKey = "ChargeSmash_V2_Level{0}_BestScore";
 
         private static List<ArcadeLevelDef> all;
 
@@ -69,52 +74,36 @@ namespace ChargeAndSmash.ThreeD.Arcade
             const ArcadeObjectType Soft = ArcadeObjectType.Soft, Medium = ArcadeObjectType.Medium, Hard = ArcadeObjectType.Hard;
             all = new List<ArcadeLevelDef>();
 
-            // Score targets are set so that reaching them always takes at least the object goal in the single-kind levels
-            // (perfect combo all the way). In the mixed levels the goal is a real choice: the score can also come from other objects.
+            // Star scores = 35 % / 60 % / 85 % of the best score a flawless run could reach in that time
+            // (every scheduled object smashed, combo never broken), measured on the director's schedule.
             all.Add(new ArcadeLevelDef
             {
-                number = 1, title = "NẠP & XẢ", scoreTarget = 2300, parSeconds = 75f,
-                allowedTypes = new[] { Soft }, objectives = { new ArcadeObjective(Soft, 12) },
+                number = 1, title = "NẠP & XẢ", scoreTarget = 0, starScores = new[] { 0, 0, 0 }, alwaysThreeStars = true, showTimer = false,
+                timeLimitSeconds = 60f, allowedTypes = new[] { Soft },
                 marks = new[] { true, false, false }, tutorial = ArcadeTutorialKind.Basics,
-                practiceSeconds = 30f, practiceGapSeconds = 5f, paceStart = .45f, paceEnd = .6f, paceRampSeconds = 90f,
+                practiceSeconds = 0f, paceStart = .45f, paceEnd = .45f,
                 forcedFruitVariant = 0
             });
             all.Add(new ArcadeLevelDef
             {
-                number = 2, title = "LON 50%", scoreTarget = 4400, parSeconds = 70f,
-                allowedTypes = new[] { Medium }, objectives = { new ArcadeObjective(Medium, 10) },
+                number = 2, title = "HOA QUẢ 30%", scoreTarget = 3900, starScores = new[] { 3900, 6800, 9600 },
+                timeLimitSeconds = 90f, allowedTypes = new[] { Soft },
+                marks = new[] { true, false, false }, tutorial = ArcadeTutorialKind.None,
+                practiceSeconds = 0f, paceStart = .55f, paceEnd = .55f
+            });
+            all.Add(new ArcadeLevelDef
+            {
+                number = 3, title = "LON 50%", scoreTarget = 11700, starScores = new[] { 11700, 20000, 28400 },
+                timeLimitSeconds = 90f, allowedTypes = new[] { Medium },
                 marks = new[] { false, true, false }, tutorial = ArcadeTutorialKind.NewCan,
-                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .5f, paceEnd = .65f, paceRampSeconds = 90f
+                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .6f, paceEnd = .6f
             });
             all.Add(new ArcadeLevelDef
             {
-                number = 3, title = "ĐÁ QUÝ 70%", scoreTarget = 7100, parSeconds = 75f,
-                allowedTypes = new[] { Hard }, objectives = { new ArcadeObjective(Hard, 8) },
+                number = 4, title = "ĐÁ QUÝ 70%", scoreTarget = 24000, starScores = new[] { 24000, 41100, 58300 },
+                timeLimitSeconds = 90f, allowedTypes = new[] { Hard },
                 marks = new[] { false, false, true }, tutorial = ArcadeTutorialKind.NewGem,
-                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .5f, paceEnd = .65f, paceRampSeconds = 90f
-            });
-            all.Add(new ArcadeLevelDef
-            {
-                number = 4, title = "KẾT HỢP", scoreTarget = 6500, parSeconds = 90f,
-                allowedTypes = new[] { Soft, Medium, Hard },
-                objectives = { new ArcadeObjective(Soft, 5), new ArcadeObjective(Medium, 4), new ArcadeObjective(Hard, 3) },
-                marks = new[] { true, true, true }, tutorial = ArcadeTutorialKind.Combined,
-                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .55f, paceEnd = .75f, paceRampSeconds = 100f
-            });
-            all.Add(new ArcadeLevelDef
-            {
-                number = 5, title = "THỬ THÁCH", scoreTarget = 9000, parSeconds = 95f,
-                allowedTypes = new[] { Soft, Medium, Hard }, objectives = { new ArcadeObjective(Hard, 8) },
-                marks = new[] { true, true, true }, tutorial = ArcadeTutorialKind.ObjectiveOnly,
-                paceStart = .6f, paceEnd = .8f, paceRampSeconds = 100f, intensityBias = .1f
-            });
-            all.Add(new ArcadeLevelDef
-            {
-                number = 6, title = "LON & ĐÁ QUÝ", scoreTarget = 12000, parSeconds = 110f,
-                allowedTypes = new[] { Soft, Medium, Hard },
-                objectives = { new ArcadeObjective(Medium, 8), new ArcadeObjective(Hard, 6) },
-                marks = new[] { true, true, true }, tutorial = ArcadeTutorialKind.ObjectiveOnly,
-                paceStart = .65f, paceEnd = .9f, paceRampSeconds = 110f, intensityBias = .25f
+                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .65f, paceEnd = .65f
             });
         }
 

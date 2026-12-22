@@ -171,6 +171,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
             return t;
         }
 
+        /// <summary>Keeps a one-line label inside maxWidth by lowering its font size (never raising it).</summary>
+        public static void FitWidth(Text t, float maxWidth)
+        {
+            if (t == null || maxWidth <= 0f) return;
+            int guard = 0;
+            while (t.fontSize > 14 && t.preferredWidth > maxWidth && guard++ < 40) t.fontSize -= 1;
+        }
+
         public static void Glow(Text t, Color c, float size = 3f)
         {
             Outline o = t.gameObject.AddComponent<Outline>();
@@ -312,13 +320,20 @@ namespace ChargeAndSmash.ThreeD.Arcade
             public bool locked;
         }
 
+        public const float KeyFaceSide = 58f * SpriteUnit, KeyFaceBottom = 70f * SpriteUnit, KeyFaceTop = 44f * SpriteUnit;
+        /// <summary>Smallest key height that still leaves a readable face (the Figma key is ~125 high here).</summary>
+        public const float KeyMinHeight = 112f;
+
         public static KeyButton MakeKeyButton(Transform parent, string name, string text, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize, System.Action click)
         {
             KeyButton k = new KeyButton();
-            k.root = Rect(parent, name, anchor, new Vector2(.5f, .5f), pos, size);
+            k.root = Rect(parent, name, anchor, new Vector2(.5f, .5f), pos, new Vector2(size.x, Mathf.Max(size.y, KeyMinHeight)));
             k.image = SpriteImage(k.root, "ui_btn_default", Steel);
-            k.label = StretchText(k.root, "Label", Value, fontSize, Cream, TextAnchor.MiddleCenter, new Vector2(20f, 10f), new Vector2(-20f, -4f));
+            // the label sits on the key face only (58 / 70 / 44 sprite px in from the sides / bottom / top)
+            k.label = StretchText(k.root, "Label", Value, fontSize, Cream, TextAnchor.MiddleCenter,
+                new Vector2(KeyFaceSide, KeyFaceBottom), new Vector2(-KeyFaceSide, -KeyFaceTop));
             k.label.text = text;
+            FitWidth(k.label, k.root.sizeDelta.x - 2f * KeyFaceSide - 20f);
             k.click = click;
             return k;
         }

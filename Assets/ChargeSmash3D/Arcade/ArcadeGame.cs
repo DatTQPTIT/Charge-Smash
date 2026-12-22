@@ -60,7 +60,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         [Tooltip("Seconds at 100 % before the capacitor blows (thermal overcharge).")]
         public float thermalSeconds = 5.5f;
         [Tooltip("Input lock after an explosion (thermal overcharge or hitting a Pin No).")]
-        public float paralysisSeconds = 1.2f;
+        public float paralysisSeconds = 2f;
         public float transferSeconds = .3f;
         [Tooltip("Energy tolerance in percent points (0 = exact, as in the design doc).")]
         public int energyForgivenessPercent = 0;

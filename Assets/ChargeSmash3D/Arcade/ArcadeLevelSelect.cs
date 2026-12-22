@@ -19,6 +19,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             public int level;
         }
 
+        private const int Cols = 2; // 4 levels = a 2 x 2 grid
         private ArcadeGame game;
         private ArcadeMenu menu;
         private Canvas canvas;
@@ -57,24 +58,25 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ArcadeHudKit.Glow(title, ArcadeHudKit.Amber, 3f);
             title.text = "CHỌN LEVEL";
             Text sub = ArcadeHudKit.Text(panel, "Sub", ArcadeHudKit.Label, 24, ArcadeHudKit.Cream, TextAnchor.MiddleCenter, new Vector2(.5f, 1f), new Vector2(0f, -172f), new Vector2(1200f, 30f), false);
-            sub.text = "ĐẠT ĐIỂM MỤC TIÊU ĐỂ QUA MÀN  •  ĐỦ VẬT PHẨM VÀ NHANH TAY ĐỂ THÊM SAO";
+            sub.text = "HẾT GIỜ MÀ ĐƯỢC ÍT NHẤT 1 SAO LÀ THẮNG  •  THẮNG LEVEL TRƯỚC ĐỂ MỞ LEVEL SAU";
 
-            Vector2 size = new Vector2(500f, 190f);
+            Vector2 size = new Vector2(500f, 196f);
             for (int i = 0; i < ArcadeLevels.Count; i++)
             {
                 int n = i + 1;
-                int col = i % 3, row = i / 3;
-                Vector2 pos = new Vector2((col - 1) * 540f, 125f - row * 240f);
+                int col = i % Cols, row = i / Cols;
+                Vector2 pos = new Vector2((col - (Cols - 1) * .5f) * 540f, 128f - row * 236f);
                 Tile tile = new Tile { level = n };
-                tile.key = ArcadeHudKit.MakeKeyButton(panel, "Level " + n, "LEVEL " + n, new Vector2(.5f, .5f), pos, size, 52, () => Choose(n));
+                tile.key = ArcadeHudKit.MakeKeyButton(panel, "Level " + n, "LEVEL " + n, new Vector2(.5f, .5f), pos, size, 44, () => Choose(n));
                 RectTransform lr = tile.key.label.rectTransform;
-                lr.offsetMin = new Vector2(30f, 76f);
-                lr.offsetMax = new Vector2(-30f, -14f);
-                tile.title = ArcadeHudKit.Text(tile.key.root, "Name", ArcadeHudKit.Label, 22, ArcadeHudKit.LabelGrey, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0f, -6f), new Vector2(440f, 30f), false);
+                // inside the key face (47..167 px up): LEVEL n on top, then the name, then the stars
+                lr.offsetMin = new Vector2(ArcadeHudKit.KeyFaceSide, 112f);
+                lr.offsetMax = new Vector2(-ArcadeHudKit.KeyFaceSide, -ArcadeHudKit.KeyFaceTop);
+                tile.title = ArcadeHudKit.Text(tile.key.root, "Name", ArcadeHudKit.Label, 20, ArcadeHudKit.LabelGrey, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0f, -1f), new Vector2(400f, 26f), false);
                 tile.title.text = ArcadeLevels.Get(n).title;
                 for (int s = 0; s < 3; s++)
                 {
-                    RectTransform sr = ArcadeHudKit.Rect(tile.key.root, "Star " + s, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2((s - 1) * 44f, -46f), new Vector2(36f, 36f));
+                    RectTransform sr = ArcadeHudKit.Rect(tile.key.root, "Star " + s, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2((s - 1) * 40f, -31f), new Vector2(30f, 30f));
                     Image im = sr.gameObject.AddComponent<Image>();
                     im.sprite = ArcadeHudKit.Star();
                     im.raycastTarget = false;
@@ -83,8 +85,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 tiles.Add(tile);
                 all.Add(tile.key);
             }
-            arcadeBtn = ArcadeHudKit.MakeKeyButton(panel, "Arcade", "ARCADE VÔ TẬN • 120s", new Vector2(.5f, .5f), new Vector2(280f, -330f), new Vector2(520f, 90f), 36, StartArcade);
-            backBtn = ArcadeHudKit.MakeKeyButton(panel, "Back", "QUAY LẠI", new Vector2(.5f, .5f), new Vector2(-280f, -330f), new Vector2(520f, 90f), 36, Back);
+            arcadeBtn = ArcadeHudKit.MakeKeyButton(panel, "Arcade", "ARCADE VÔ TẬN • 120s", new Vector2(.5f, .5f), new Vector2(280f, -350f), new Vector2(540f, 118f), 34, StartArcade);
+            backBtn = ArcadeHudKit.MakeKeyButton(panel, "Back", "QUAY LẠI", new Vector2(.5f, .5f), new Vector2(-280f, -350f), new Vector2(540f, 118f), 34, Back);
             all.Add(backBtn);
             all.Add(arcadeBtn);
             Text hint = ArcadeHudKit.Text(root, "Hint", ArcadeHudKit.Label, 20, new Color(1f, 1f, 1f, .7f), TextAnchor.MiddleCenter, new Vector2(.5f, 0f), new Vector2(0f, 40f), new Vector2(1400f, 30f), false);
@@ -155,8 +157,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             int prev = selected;
             if (ArcadeHudKit.KeyDown("right")) selected = selected < levels ? Mathf.Min(levels - 1, selected + 1) : count - 1;
             if (ArcadeHudKit.KeyDown("left")) selected = selected < levels ? Mathf.Max(0, selected - 1) : levels;
-            if (ArcadeHudKit.KeyDown("down")) selected = selected + 3 < levels ? selected + 3 : (selected < levels ? (selected % 3 < 2 ? levels : levels + 1) : selected);
-            if (ArcadeHudKit.KeyDown("up")) selected = selected >= levels ? (selected == levels ? 3 : 5) : Mathf.Max(selected - 3, selected % 3);
+            if (ArcadeHudKit.KeyDown("down")) selected = selected + Cols < levels ? selected + Cols : (selected < levels ? (selected % Cols < Cols - 1 ? levels : levels + 1) : selected);
+            if (ArcadeHudKit.KeyDown("up")) selected = selected >= levels ? (selected == levels ? levels - Cols : levels - 1) : Mathf.Max(selected - Cols, selected % Cols);
 
             Vector2 p = ArcadeHudKit.PointerScreen();
             bool moved = (p - lastPointer).sqrMagnitude > 4f;

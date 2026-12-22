@@ -1170,15 +1170,31 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 625569293}
-  - component: {fileID: 625569292}
+  - component: {fileID: 625569294}
   m_Layer: 0
-  m_Name: Charge & Smash - Gameplay
+  m_Name: Charge & Smash - Arcade Mode
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &625569292
+--- !u!4 &625569293
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 625569291}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1334966472}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &625569294
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1187,11 +1203,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 625569291}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 881075e7d5b0f674eac8b86fab7192d0, type: 3}
+  m_Script: {fileID: 11500000, guid: 9eea0678dcdbbfd4fa9547883c05372e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ChargeAndSmash.ThreeD.ChargeSmash3DGame
-  bpm: 100
-  maxHearts: 3
+  m_EditorClassIdentifier: Assembly-CSharp::ChargeAndSmash.ThreeD.Arcade.ArcadeGame
   hammerPivot: {fileID: 2074399189}
   motorWheel: {fileID: 2074399190}
   capacitorLamp: {fileID: 2074399191}
@@ -1239,87 +1253,42 @@ MonoBehaviour:
   overchargeEffectPrefab: {fileID: 6710014678406472106, guid: d653249de5675a344bfa3416e3a2c9c9, type: 3}
   spawnedItemsRoot: {fileID: 1334966472}
   editPreview: {fileID: 317333384}
-  chargeCircle: {fileID: 1664471661}
-  movingCircleRing: {fileID: 362014950}
-  timingPulseRing: {fileID: 901648811}
-  barFill: {fileID: 1299227065}
-  perfectMarker: {fileID: 1212254488}
-  minMarker: {fileID: 95075583}
-  overMarker: {fileID: 1109366130}
-  hearts:
-  - {fileID: 1239707046}
-  - {fileID: 1524209367}
-  - {fileID: 360981942}
-  perfectLabel: {fileID: 124387182}
-  resultTabs:
-  - {fileID: 646783972}
-  - {fileID: 1229266196}
-  - {fileID: 110629830}
-  - {fileID: 877790386}
-  - {fileID: 206378261}
-  resultLabels:
-  - {fileID: 1624050190}
-  - {fileID: 1830216582}
-  - {fileID: 1654224651}
-  - {fileID: 47002904}
-  - {fileID: 790569037}
-  hintText: {fileID: 1730818169}
   scoreText: {fileID: 2022298738}
   comboText: {fileID: 1852872791}
   feedbackText: {fileID: 496095586}
   gameOverPanel: {fileID: 1598861932}
   finalScoreText: {fileID: 306130948}
-  toleranceSeconds: 0.1
-  minHitRatio: 0.7
-  overchargeMarginSeconds: 0.35
-  overchargeLockBeats: 1.2
-  levelJson: {fileID: 4900000, guid: a4b47c18ec840034fa6fa44ef8a6e4db, type: 3}
-  levelResourcePath: 
-  requiredEnergy:
-  - 0.3
-  - 0.5
-  - 0.7
-  itemScore: 64000000fa000000f4010000
-  chargeFullBeats: 2.2
-  overchargeGraceSeconds: 0.2
-  overchargeLockSeconds: 1.2
+  sessionSeconds: 120
+  startDelaySeconds: 0.6
+  bpm: 120
+  travelBeats: 4.6
+  tau: 0.9
+  fullThreshold: 0.99
+  thermalSeconds: 5.5
+  paralysisSeconds: 2
   transferSeconds: 0.3
-  strikeHalfWidth: 1.1
-  extraTravelBeats: 1
-  energyForgivenessPercent: 3
-  showEnergyTags: 1
-  feedbackSounds: 1
-  shakeStrength: 1
-  feverEnabled: 1
-  feverSeconds: 5
-  feverIntervalSeconds: 0.25
-  feverSpeedMultiplier: 1.8
-  feverScore: 50
+  energyForgivenessPercent: 0
+  comboStep: 0.1
+  multiplierMax: 4
+  feverSeconds: 8
+  freezeSeconds: 6
+  freezeSpeed: 0.5
   feverReach: 2.2
-  demoItemCount: 18
-  demoSpacingBeats: 2
+  directorSeed: -1
+  overheatPushBackBeats: 2.5
+  showPatternName: 1
+  strikeHalfWidth: 1.1
   hammerRestAngle: -48
   hammerMaxRaiseAngle: 180
   hammerDropSeconds: 0.05
+  showEnergyTags: 1
+  feedbackSounds: 1
+  shakeStrength: 1
   debugChargeHeld: 0
   debugSmashQueued: 0
-  debugClockSkew: 0
---- !u!4 &625569293
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 625569291}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1334966472}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  showMenuOnStart: 1
+  showPercentSetting: 0
+  feverBeltSpeed: 1.45
 --- !u!1 &646783970
 GameObject:
   m_ObjectHideFlags: 0

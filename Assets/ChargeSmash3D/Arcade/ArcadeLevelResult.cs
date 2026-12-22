@@ -6,7 +6,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 {
     // ======================================================================================
     //  LEVEL RESULT - "04 Round complete" of the Figma file (metal chassis popup).
-    //  Stars (score / objectives / time), score, objective progress (e.g. 9/12), play time, max combo,
+    //  Stars (score thresholds), score, objects smashed, best score, max combo, WIN / LOSE headline,
     //  and NEXT LEVEL / REPLAY. Left / right + Enter (or Space, or a click) to choose, Esc = menu.
     // ======================================================================================
     public sealed class ArcadeLevelResult : MonoBehaviour
@@ -16,7 +16,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private CanvasGroup group;
         private RectTransform root, chassis, objectiveRow;
         private Image backdrop;
-        private Text label, headline, scoreValue, timeValue, comboValue, objectiveHint, footer;
+        private Text label, headline, scoreValue, timeValue, comboValue, smashValue, objectiveHint, footer;
         private readonly Image[] stars = new Image[3];
         private readonly Text[] starNotes = new Text[3];
         private readonly List<ArcadeHudKit.KeyButton> buttons = new List<ArcadeHudKit.KeyButton>();
@@ -83,7 +83,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ArcadeHudKit.Glow(scoreValue, ArcadeHudKit.Amber, 3f);
 
             // three stat wells: objective, time, max combo
-            string[] names = { "MỤC TIÊU", "THỜI GIAN", "MAX COMBO" };
+            string[] names = { "ĐẬP TRÚNG", "KỶ LỤC", "MAX COMBO" };
             Text[] values = new Text[3];
             for (int i = 0; i < 3; i++)
             {
@@ -94,14 +94,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 values[i] = ArcadeHudKit.Text(w, "Value", ArcadeHudKit.Value, 46, ArcadeHudKit.Cream, TextAnchor.MiddleCenter, top, new Vector2(0f, -40f), new Vector2(230f, 60f));
                 if (i == 0) objectiveRow = ArcadeHudKit.Rect(w, "Objective row", top, new Vector2(.5f, .5f), new Vector2(0f, -70f), new Vector2(236f, 60f));
             }
-            values[0].gameObject.SetActive(false);
+            smashValue = values[0];
             timeValue = values[1];
             comboValue = values[2];
             objectiveHint = ArcadeHudKit.Text(chassis, "Objective hint", ArcadeHudKit.Label, 16, ArcadeHudKit.LabelGrey, TextAnchor.MiddleCenter, top, new Vector2(0f, -624f), new Vector2(820f, 24f), false);
 
             // buttons
-            nextBtn = ArcadeHudKit.MakeKeyButton(chassis, "Next", "LEVEL TIẾP", new Vector2(.5f, 0f), new Vector2(170f, 104f), new Vector2(330f, 80f), 38, () => game.LevelNext());
-            replayBtn = ArcadeHudKit.MakeKeyButton(chassis, "Replay", "CHƠI LẠI", new Vector2(.5f, 0f), new Vector2(-170f, 104f), new Vector2(330f, 80f), 38, () => game.LevelRestart());
+            nextBtn = ArcadeHudKit.MakeKeyButton(chassis, "Next", "LEVEL TIẾP", new Vector2(.5f, 0f), new Vector2(180f, 112f), new Vector2(350f, 116f), 34, () => game.LevelNext());
+            replayBtn = ArcadeHudKit.MakeKeyButton(chassis, "Replay", "CHƠI LẠI", new Vector2(.5f, 0f), new Vector2(-180f, 112f), new Vector2(350f, 116f), 34, () => game.LevelRestart());
             footer = ArcadeHudKit.Text(root, "Footer", ArcadeHudKit.Label, 20, new Color(1f, 1f, 1f, .7f), TextAnchor.MiddleCenter, new Vector2(.5f, 0f), new Vector2(0f, 40f), new Vector2(1200f, 30f), false);
             footer.text = "←  →  CHỌN   •   ENTER / SPACE / CLICK   •   ESC: MENU";
         }
@@ -117,15 +117,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
             shownScore = 0f;
             starCount = starsWon;
             label.text = $"LEVEL {def.number}   /   KẾT QUẢ";
-            headline.text = didWin ? (starsWon == 3 ? "HOÀN HẢO!" : "HOÀN THÀNH!") : "CHƯA QUA!";
+            headline.text = didWin ? (starsWon == 3 ? "HOÀN HẢO!" : "CHIẾN THẮNG!") : "THUA RỒI!";
             headline.color = didWin ? ArcadeHudKit.Cream : ArcadeHudKit.Red;
             scoreValue.text = "0";
-            timeValue.text = ArcadeLevels.TimeText(seconds);
+            timeValue.text = ArcadeLevels.BestScore(def.number).ToString("N0");
+            smashValue.text = (counts != null && counts.Length > 0 ? counts[0] : 0).ToString();
             comboValue.text = maxCombo.ToString();
 
-            starNotes[0].text = $"{def.scoreTarget:N0} ĐIỂM";
-            starNotes[1].text = "ĐỦ MỤC TIÊU";
-            starNotes[2].text = "DƯỚI " + ArcadeLevels.TimeText(def.parSeconds);
+            for (int i = 0; i < 3; i++) starNotes[i].text = def.alwaysThreeStars ? "" : $"{def.starScores[i]:N0} ĐIỂM";
             for (int i = 0; i < 3; i++)
             {
                 stars[i].rectTransform.localScale = Vector3.zero;
@@ -149,8 +148,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
                     TextAnchor.MiddleLeft, new Vector2(.5f, .5f), new Vector2(cx + (n == 1 ? 58f : 32f), 0f), new Vector2(n == 1 ? 120f : 64f, 50f));
                 tx.text = $"{have}/{o.count}";
             }
-            objectiveHint.text = previousStars > 0 && starsWon > previousStars ? $"KỶ LỤC MỚI: {starsWon} SAO!" :
-                (ArcadeLevels.BestTime(def.number) > 0f ? "THỜI GIAN TỐT NHẤT  " + ArcadeLevels.TimeText(ArcadeLevels.BestTime(def.number)) : "");
+            objectiveHint.text = !didWin ? $"CẦN {def.starScores[0]:N0} ĐIỂM ĐỂ ĐƯỢC 1 SAO VÀ QUA MÀN" :
+                (previousStars > 0 && starsWon > previousStars ? $"KỶ LỤC MỚI: {starsWon} SAO!" : "");
 
             bool last = def.number >= ArcadeLevels.Count;
             nextBtn.label.text = last ? "VỀ MENU" : "LEVEL TIẾP";

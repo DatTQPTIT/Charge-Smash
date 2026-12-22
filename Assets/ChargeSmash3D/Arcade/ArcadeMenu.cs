@@ -60,6 +60,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private ArcadeLevelSelect levelSelect;
         private static Sprite btnDefault, btnSelected;
         private const float BtnPpu = 1.8f; // Figma 2x sprites on the 1600 x 900 menu canvas
+        // key face inside ui_btn_*.png: 58 / 70 / 44 sprite px from the sides / bottom / top, on this canvas
+        private const float FaceSide = 58f / BtnPpu, FaceBottom = 70f / BtnPpu, FaceTop = 44f / BtnPpu;
         private Text titleText, highScoreText, settingsValue, settingsDesc, tutTitle, tutBody, tutPageText, keyLabelA, keyLabelB;
         private Btn toggleBtn, skipBtn, prevBtn, nextBtn;
 
@@ -168,11 +170,22 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 border.pixelsPerUnitMultiplier = BtnPpu;
                 border.color = Color.white;
                 fill.color = new Color(0f, 0f, 0f, 0f);
-                rt.sizeDelta = new Vector2(Mathf.Max(size.x, 470f), Mathf.Max(size.y, 84f));
+                // the key needs its Figma proportions: below ~100 px the rims eat the face and the text spills over
+                rt.sizeDelta = new Vector2(Mathf.Max(size.x, 480f), Mathf.Max(size.y, 96f));
+                // content (label, slider) sits on the key face only, not on the rims and the shadow
+                inner.offsetMin = new Vector2(FaceSide, FaceBottom);
+                inner.offsetMax = new Vector2(-FaceSide, -FaceTop);
             }
             Text label = ArcadeUi.StretchLabel(inner, "Label", fontSize, TextAnchor.MiddleCenter,
                 skin ? ArcadeHudKit.Cream : (primary ? new Color(.1f, .07f, .02f) : Color.white), skin ? ArcadeHudKit.Value : font, !primary && !skin);
             label.text = text;
+            if (skin)
+            {
+                // one line, centred on the face; ArcadeHudKit.FitWidth shrinks it only if it is too wide
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                label.verticalOverflow = VerticalWrapMode.Overflow;
+                ArcadeHudKit.FitWidth(label, rt.sizeDelta.x - 2f * FaceSide - 20f);
+            }
             return new Btn { rt = rt, border = border, fill = fill, label = label, click = click, primary = primary && !skin };
         }
 
@@ -211,11 +224,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ArcadeUi.Fill(ArcadeUi.Rect(mainRoot, "Bar R", C, C, new Vector2(300f, 68f), new Vector2(150f, 3f)), ArcadeUi.Gold);
 
             mainButtons.Clear();
-            mainButtons.Add(MakeBtn(mainRoot, "CHƠI", C, new Vector2(0f, -5f), new Vector2(440f, 78f), 42, true, OnPlay));
-            mainButtons.Add(MakeBtn(mainRoot, "HƯỚNG DẪN", C, new Vector2(0f, -100f), new Vector2(440f, 78f), 36, false, OnTutorialButton));
-            mainButtons.Add(MakeBtn(mainRoot, "CÀI ĐẶT", C, new Vector2(0f, -195f), new Vector2(440f, 78f), 36, false, OnSettingsButton));
+            mainButtons.Add(MakeBtn(mainRoot, "CHƠI", C, new Vector2(0f, -10f), new Vector2(480f, 108f), 38, true, OnPlay));
+            mainButtons.Add(MakeBtn(mainRoot, "HƯỚNG DẪN", C, new Vector2(0f, -126f), new Vector2(480f, 108f), 34, false, OnTutorialButton));
+            mainButtons.Add(MakeBtn(mainRoot, "CÀI ĐẶT", C, new Vector2(0f, -242f), new Vector2(480f, 108f), 34, false, OnSettingsButton));
             if (Application.platform != RuntimePlatform.WebGLPlayer) // a browser tab cannot be closed from the game
-                mainButtons.Add(MakeBtn(mainRoot, "THOÁT GAME", C, new Vector2(0f, -290f), new Vector2(440f, 78f), 36, false, OnQuit));
+                mainButtons.Add(MakeBtn(mainRoot, "THOÁT GAME", C, new Vector2(0f, -358f), new Vector2(480f, 108f), 34, false, OnQuit));
 
             highScoreText = ArcadeUi.Label(mainRoot, "High score", C, new Vector2(0f, -258f), new Vector2(700f, 36f), 26,
                 TextAnchor.MiddleCenter, ArcadeUi.Cream, font, true);
@@ -227,7 +240,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             splashOutline.effectDistance = new Vector2(2.5f, -2.5f);
             splashOutline.effectColor = new Color(.25f, .12f, 0f, .95f);
             splashText.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 14f);
-            Text hint = ArcadeUi.Label(mainRoot, "Hint", C, new Vector2(0f, -385f), new Vector2(1200f, 30f), 22,
+            Text hint = ArcadeUi.Label(mainRoot, "Hint", C, new Vector2(0f, -428f), new Vector2(1200f, 30f), 20,
                 TextAnchor.MiddleCenter, new Color(.8f, .9f, 1f, .75f), font, true);
             hint.text = "SPACE: GIỮ ĐỂ SẠC, THẢ ĐỂ ĐẬP   •   ESC: VỀ MENU   |   CHUỘT HOẶC PHÍM LÊN / XUỐNG + ENTER";
         }
@@ -236,30 +249,30 @@ private void BuildSettings()
         {
             settingsRoot = ArcadeUi.Stretch(canvasRect, "Settings");
             RectTransform inner;
-            ArcadeUi.Frame(settingsRoot, "Panel", C, Vector2.zero, new Vector2(920f, 680f), out inner);
+            ArcadeUi.Frame(settingsRoot, "Panel", C, new Vector2(0f, -10f), new Vector2(920f, 720f), out inner);
 
             Text title = ArcadeUi.Label(settingsRoot, "Title", C, new Vector2(0f, 285f), new Vector2(800f, 70f), 56,
                 TextAnchor.MiddleCenter, ArcadeUi.Gold, font, true);
             title.text = "CÀI ĐẶT";
 
-            toggleBtn = MakeBtn(settingsRoot, "HIỆN % TRÊN VẬT VÀ TỤ", C, new Vector2(0f, 190f), new Vector2(820f, 80f), 30, false, TogglePercent);
+            toggleBtn = MakeBtn(settingsRoot, "HIỆN % TRÊN VẬT VÀ TỤ", C, new Vector2(0f, 196f), new Vector2(820f, 98f), 30, false, TogglePercent);
             toggleBtn.label.alignment = TextAnchor.MiddleLeft;
             RectTransform labelRt = toggleBtn.label.rectTransform;
             labelRt.offsetMin = new Vector2(34f, 0f);
             RectTransform fillRt = (RectTransform)toggleBtn.rt.Find("Fill");
-            settingsValue = ArcadeUi.StretchLabel(fillRt, "Value", 36, TextAnchor.MiddleRight, Color.white, font, true, 0f, 34f);
+            settingsValue = ArcadeUi.StretchLabel(fillRt, "Value", 30, TextAnchor.MiddleRight, Color.white, font, true, 0f, 34f);
 
-            settingsDesc = ArcadeUi.Label(settingsRoot, "Desc", C, new Vector2(0f, 112f), new Vector2(800f, 56f), 22,
+            settingsDesc = ArcadeUi.Label(settingsRoot, "Desc", C, new Vector2(0f, 116f), new Vector2(800f, 56f), 22,
                 TextAnchor.UpperCenter, ArcadeUi.Cream, font, true, true);
 
             settingsButtons.Clear();
             settingsButtons.Add(toggleBtn);
-            settingsButtons.Add(MakeSlider(settingsRoot, "ÂM LƯỢNG TỔNG", new Vector2(0f, 30f), 0));
-            settingsButtons.Add(MakeSlider(settingsRoot, "NHẠC NỀN", new Vector2(0f, -54f), 1));
-            settingsButtons.Add(MakeSlider(settingsRoot, "HIỆU ỨNG (SFX)", new Vector2(0f, -138f), 2));
-            settingsButtons.Add(MakeBtn(settingsRoot, "QUAY LẠI", C, new Vector2(0f, -240f), new Vector2(360f, 68f), 34, true, ShowMain));
+            settingsButtons.Add(MakeSlider(settingsRoot, "ÂM LƯỢNG TỔNG", new Vector2(0f, 36f), 0));
+            settingsButtons.Add(MakeSlider(settingsRoot, "NHẠC NỀN", new Vector2(0f, -62f), 1));
+            settingsButtons.Add(MakeSlider(settingsRoot, "HIỆU ỨNG (SFX)", new Vector2(0f, -160f), 2));
+            settingsButtons.Add(MakeBtn(settingsRoot, "QUAY LẠI", C, new Vector2(0f, -262f), new Vector2(480f, 98f), 34, true, ShowMain));
 
-            Text hint = ArcadeUi.Label(settingsRoot, "Hint", C, new Vector2(0f, -302f), new Vector2(800f, 24f), 18,
+            Text hint = ArcadeUi.Label(settingsRoot, "Hint", C, new Vector2(0f, -340f), new Vector2(800f, 24f), 18,
                 TextAnchor.MiddleCenter, new Color(.8f, .9f, 1f, .75f), font, true);
             hint.text = "KÉO CHUỘT TRÊN THANH, HOẶC CHỌN HÀNG RỒI BẤM ← / → ĐỂ CHỈNH ÂM LƯỢNG";
         }
@@ -399,18 +412,18 @@ private void RefreshSettings()
         // ---- volume sliders (Settings)
         private Btn MakeSlider(Transform parent, string text, Vector2 pos, int index)
         {
-            Btn b = MakeBtn(parent, text, C, pos, new Vector2(820f, 72f), 28, false, null);
+            Btn b = MakeBtn(parent, text, C, pos, new Vector2(820f, 94f), 28, false, null);
             b.label.alignment = TextAnchor.MiddleLeft;
             b.label.rectTransform.offsetMin = new Vector2(34f, 0f);
             RectTransform fillRt = (RectTransform)b.rt.Find("Fill");
             const float w = 340f;
-            RectTransform track = ArcadeUi.Rect(fillRt, "Track", C, C, new Vector2(90f, 0f), new Vector2(w, 12f));
+            RectTransform track = ArcadeUi.Rect(fillRt, "Track", C, C, new Vector2(80f, 0f), new Vector2(w, 10f));
             ArcadeUi.Fill(track, new Color(1f, 1f, 1f, .2f));
             RectTransform bar = ArcadeUi.Rect(track, "Bar", new Vector2(0f, .5f), new Vector2(0f, .5f), Vector2.zero, new Vector2(0f, 12f));
             ArcadeUi.Fill(bar, ArcadeUi.Gold);
-            RectTransform knob = ArcadeUi.Rect(track, "Knob", new Vector2(0f, .5f), C, Vector2.zero, new Vector2(16f, 36f));
+            RectTransform knob = ArcadeUi.Rect(track, "Knob", new Vector2(0f, .5f), C, Vector2.zero, new Vector2(16f, 26f));
             ArcadeUi.Fill(knob, new Color(1f, .95f, .75f));
-            b.valueText = ArcadeUi.Label(fillRt, "Value", C, new Vector2(335f, 0f), new Vector2(110f, 50f), 30,
+            b.valueText = ArcadeUi.Label(fillRt, "Value", C, new Vector2(320f, 0f), new Vector2(100f, 40f), 26,
                 TextAnchor.MiddleCenter, Color.white, font, true);
             b.slider = index;
             b.track = track;

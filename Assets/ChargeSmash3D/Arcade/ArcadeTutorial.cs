@@ -354,7 +354,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             game.TutFocus(game.CapacitorWorld, .45f);
             SpotWorld(() => game.CapacitorWorld, 320f, 480f);
             Dim(.78f);
-            yield return Say($"Thêm một lưu ý nữa: giữ SPACE lâu quá, tụ đạt {A}100%{E}\nsẽ không chứa thêm năng lượng được đâu, lưu ý nha!", Pos.Right, false);
+            yield return Say($"Thêm một lưu ý nữa: tụ chạm {A}100%{E} là nổ ngay,\nbúa bị {A}khoá 2 giây{E} không dùng được. Nhớ thả SPACE sớm nha!", Pos.Right, false);
             impactCount = 0;
             lastImpact = null;
             Time.timeScale = 1.8f;
@@ -401,18 +401,23 @@ namespace ChargeAndSmash.ThreeD.Arcade
             ArcadeLevelHud hud = game.LevelHud;
             if (hud == null) yield break;
             hud.SetVisible(true);
-            hud.RevealObjectives();
             ArcadeSpaceKeyHud.ForceHidden = true;
             yield return WaitReal(.35f);
 
             Dim(.75f);
-            SpotRect(() => CardsRect(hud), 26f);
-            string what = ObjectiveWords();
-            yield return Say(def.tutorial == ArcadeTutorialKind.Basics
-                ? $"Đây là {A}mục tiêu{E} của bạn trong level này,\nhãy đập đủ {A}{what}{E} để chiến thắng!"
-                : $"{A}Mục tiêu{E} của level này:\nđập đủ {A}{what}{E}!", Pos.Left);
-            SpotRect(() => hud.LevelRect, 26f);
-            yield return Say($"Đạt {A}{def.scoreTarget:N0} điểm{E} để qua màn.\nĐủ mục tiêu và nhanh tay sẽ được thêm {A}sao{E}!", Pos.Bottom);
+            if (def.alwaysThreeStars)
+            {
+                // level 1: free play, no clock, always 3 stars
+                SpotRect(() => hud.LevelRect, 26f);
+                yield return Say($"Hãy đập thật nhiều {A}hoa quả{E} trong {A}1 phút{E}!\nLevel này luôn được {A}3 sao{E}, cứ thoải mái làm quen nhé.", Pos.Bottom);
+            }
+            else
+            {
+                SpotRect(() => hud.LevelRect, 26f);
+                yield return Say($"Bạn có {A}{ArcadeLevels.TimeText(def.timeLimitSeconds)}{E} để kiếm điểm.\nHết giờ mà chưa được sao nào là {A}thua{E}!", Pos.Bottom);
+                SpotRect(() => hud.ScoreRect, 26f);
+                yield return Say($"Đạt {A}{def.starScores[0]:N0}{E} điểm để được {A}1 sao{E} và qua màn,\n{A}{def.starScores[2]:N0}{E} điểm là trọn {A}3 sao{E}!", Pos.Bottom);
+            }
         }
 
         private string ObjectiveWords()

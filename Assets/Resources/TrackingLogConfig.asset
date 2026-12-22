@@ -18,12 +18,12 @@ MonoBehaviour:
   BearerToken: 
   CustomHeaders: []
   RequestTimeoutSeconds: 10
-  GameId: ChargeSmash_Physics
+  GameId: physic_game
   GameVersion: 4.0.0
   BuildId: Build_20261203_Arcade4
   PlatformOverride: 
   BrowserOverride: 
-  Collection: 
+  Collection: B1Dien
   SessionAction: session_track
   LevelAction: level_track
   SessionCollection: session_track

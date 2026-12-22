@@ -15,7 +15,7 @@ namespace ChargeAndSmash.ThreeD.ArcadeEditor
     public static class ArcadeSceneBuilder
     {
         public const string SourceScene = "Assets/ChargeSmash3D/ChargeSmash3D_Playable.unity";
-        public const string ArcadeScene = "Assets/ChargeSmash3D/ChargeSmash3D_Arcade.unity";
+        public const string ArcadeScene = "Assets/ChargeSmash3D/MainMenu.unity";
 
         // fields that exist on ChargeSmash3DGame and ArcadeGame with the same name and type
         private static readonly string[] CopiedFields =

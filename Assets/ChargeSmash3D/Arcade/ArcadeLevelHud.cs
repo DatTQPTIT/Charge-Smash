@@ -6,9 +6,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
 {
     // ======================================================================================
     //  LEVEL HUD - the "02 Gameplay / ACTIVE" frame of the Figma file.
-    //  top-left SCORE (power line = progress to the score target), top-centre LEVEL n + target,
-    //  top-right COMBO, objective cards stacked under the combo, feedback banner in the middle.
-    //  No clock on screen: the play time is only shown on the result screen.
+    //  top-left SCORE (power line = progress to the 3rd star, with the 3 star marks), top-centre LEVEL n + the
+    //  countdown (level 1 has no clock), top-right COMBO, feedback banner in the middle.
     // ======================================================================================
     public sealed class ArcadeLevelHud : MonoBehaviour
     {
@@ -21,6 +20,10 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private ArcadeHudKit.Meter scoreMeter, levelMeter, comboMeter;
         private ArcadeHudKit.Banner banner;
         private Image scrim;
+        private readonly Image[] starTick = new Image[3];
+        private readonly Image[] starGlow = new Image[3];
+        private readonly bool[] starLit = new bool[3];
+        private readonly float[] starAnim = new float[3];
         private readonly List<ArcadeHudKit.ObjectiveCard> cards = new List<ArcadeHudKit.ObjectiveCard>();
         private readonly List<float> cardReveal = new List<float>();
         private ArcadeLevelDef def;
@@ -62,6 +65,20 @@ namespace ChargeAndSmash.ThreeD.Arcade
             scoreMeter.label.alignment = TextAnchor.UpperLeft;
             scoreMeter.value.alignment = TextAnchor.LowerLeft;
             ArcadeHudKit.EnableProgress(scoreMeter);
+            // the three star marks along the power line
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform gr = ArcadeHudKit.Rect(scoreMeter.root, "Star glow " + i, Vector2.zero, new Vector2(.5f, 1f), Vector2.zero, new Vector2(58f, 58f));
+                starGlow[i] = gr.gameObject.AddComponent<Image>();
+                starGlow[i].sprite = ArcadeHudKit.Star();
+                starGlow[i].raycastTarget = false;
+                starGlow[i].color = new Color(1f, .8f, .2f, 0f);
+                RectTransform r = ArcadeHudKit.Rect(scoreMeter.root, "Star mark " + i, Vector2.zero, new Vector2(.5f, 1f), Vector2.zero, new Vector2(30f, 30f));
+                starTick[i] = r.gameObject.AddComponent<Image>();
+                starTick[i].sprite = ArcadeHudKit.Star();
+                starTick[i].raycastTarget = false;
+                starTick[i].color = new Color(1f, 1f, 1f, .35f);
+            }
 
             levelMeter = ArcadeHudKit.MakeMeter(root, "Meter / Level", new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0f, -M + 6f), 282f, "LEVEL 1");
             comboMeter = ArcadeHudKit.MakeMeter(root, "Meter / Combo", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-M, -M + 6f), 282f, "COMBO");
@@ -90,7 +107,26 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 cardReveal.Add(0f);
             }
             objectivesShown = false;
-            levelMeter.label.text = $"LEVEL {d.number}  •  MỤC TIÊU";
+            levelMeter.label.text = $"LEVEL {d.number}";
+            // place the star marks: 1st / 2nd / 3rd star score as a share of the 3rd one
+            float w = scoreMeter.root.rect.width;
+            float start = 54f * ArcadeHudKit.SpriteUnit, end = w - 54f * ArcadeHudKit.SpriteUnit;
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = !d.alwaysThreeStars && d.starScores[2] > 0;
+                starTick[i].gameObject.SetActive(on);
+                starGlow[i].gameObject.SetActive(on);
+                starLit[i] = false;
+                starAnim[i] = 0f;
+                starTick[i].color = StarDim;
+                starTick[i].rectTransform.localScale = Vector3.one;
+                starGlow[i].color = new Color(1f, .8f, .2f, 0f);
+                if (!on) continue;
+                float frac = d.starScores[i] / (float)d.starScores[2];
+                Vector2 sp = new Vector2(Mathf.Lerp(start, end, frac), 40f * ArcadeHudKit.SpriteUnit);
+                starTick[i].rectTransform.anchoredPosition = sp;
+                starGlow[i].rectTransform.anchoredPosition = sp;
+            }
             shownScore = 0f;
             lastCombo = 0;
             HideBanner();
@@ -196,6 +232,43 @@ namespace ChargeAndSmash.ThreeD.Arcade
             }
         }
 
+        private static readonly Color StarDim = new Color(1f, 1f, 1f, .35f);
+
+        // 0..1: a lamp that stutters on (spark, dark, spark, dark, flicker) and then stays lit
+        private static float FlickerBrightness(float t)
+        {
+            if (t < .10f) return 1f;
+            if (t < .20f) return .1f;
+            if (t < .30f) return 1f;
+            if (t < .38f) return .15f;
+            if (t < .46f) return .9f;
+            if (t < .52f) return .2f;
+            return 1f;
+        }
+
+        private void UpdateStar(int i, float dt)
+        {
+            if (!starLit[i])
+            {
+                starTick[i].color = StarDim;
+                starGlow[i].color = new Color(1f, .8f, .2f, 0f);
+                starTick[i].rectTransform.localScale = Vector3.one;
+                return;
+            }
+            starAnim[i] = Mathf.Min(1f, starAnim[i] + dt / 1.1f);
+            float t = starAnim[i];
+            float b = FlickerBrightness(t);
+            Color c = Color.Lerp(StarDim, ArcadeHudKit.Amber, b);
+            // right after the last flicker the lamp is white-hot, then settles to amber
+            if (t >= .52f && t < .8f) c = Color.Lerp(c, Color.white, .75f * (1f - (t - .52f) / .28f));
+            starTick[i].color = c;
+            float pop = t > .5f ? Mathf.Sin(Mathf.Clamp01((t - .5f) / .5f) * Mathf.PI) : 0f;
+            float sc = 1f + .4f * pop;
+            starTick[i].rectTransform.localScale = new Vector3(sc, sc, 1f);
+            float glow = b * (t < .52f ? .35f : .3f + .5f * pop);
+            starGlow[i].color = new Color(1f, .8f, .2f, glow);
+        }
+
         private void Refresh(bool instant)
         {
             if (game == null || def == null) return;
@@ -204,11 +277,31 @@ namespace ChargeAndSmash.ThreeD.Arcade
             shownScore = Mathf.MoveTowards(shownScore, score, Mathf.Max(80f, (score - shownScore) * 8f) * Time.unscaledDeltaTime);
             scoreMeter.value.text = Mathf.RoundToInt(shownScore).ToString("N0");
             scoreMeter.label.text = scoreLabel;
-            scoreMeter.SetProgress(game.LevelScoring ? shownScore / Mathf.Max(1f, def.scoreTarget) : 0f);
+            bool starred = !def.alwaysThreeStars && def.starScores[2] > 0;
+            scoreMeter.SetProgress(starred && game.LevelScoring ? shownScore / def.starScores[2] : 0f);
+            for (int i = 0; i < 3; i++)
+            {
+                if (!starTick[i].gameObject.activeSelf) continue;
+                if (game.LevelScoring && shownScore >= def.starScores[i] && !starLit[i]) { starLit[i] = true; starAnim[i] = instant ? 1f : 0f; }
+                UpdateStar(i, Time.unscaledDeltaTime);
+            }
             float sp = 1f + .1f * Mathf.Clamp01((score - shownScore) / 300f);
             scoreMeter.value.rectTransform.localScale = new Vector3(sp, sp, 1f);
 
-            levelMeter.value.text = def.scoreTarget.ToString("N0") + " <size=30>ĐIỂM</size>";
+            if (def.timeLimitSeconds > 0f && def.showTimer)
+            {
+                bool playing = game.Stage == ArcadeGame.LevelStage.Play;
+                float left = playing ? game.LevelTimeLeft : (game.Stage == ArcadeGame.LevelStage.Won || game.Stage == ArcadeGame.LevelStage.Lost ? 0f : def.timeLimitSeconds);
+                int sec = Mathf.CeilToInt(left);
+                levelMeter.value.text = $"{sec / 60}:{sec % 60:00}";
+                bool urgent = playing && left <= 10f;
+                levelMeter.value.color = urgent ? ArcadeHudKit.Red : ArcadeHudKit.Cream;
+            }
+            else
+            {
+                levelMeter.value.text = "TỰ DO";
+                levelMeter.value.color = ArcadeHudKit.Cream;
+            }
 
             int combo = game.Combo;
             if (combo > lastCombo) comboPop = 1f;

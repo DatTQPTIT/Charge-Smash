@@ -253,13 +253,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
             }
         }
 
-        // glass colour follows the charge: blue -> teal -> green -> gold -> hot orange
+        // the whole fill column follows the charge, fading smoothly: blue (0 %) -> green (30 %) -> yellow (50 %) -> red (70 %) -> deep red (100 %)
         private static Color CapColor(float e)
         {
-            Color[] stops = { new Color(.15f, .6f, 1f), new Color(.2f, .9f, .85f), new Color(.5f, 1f, .3f), new Color(1f, .82f, .2f), new Color(1f, .35f, .2f) };
+            Color[] stops = { new Color(.15f, .6f, 1f), new Color(.3f, .92f, .3f), new Color(1f, .88f, .15f), new Color(1f, .26f, .12f), new Color(.95f, .02f, .02f) };
             float[] at = { 0f, .3f, .5f, .7f, 1f };
+            e = Mathf.Clamp01(e);
             for (int i = 1; i < at.Length; i++)
-                if (e <= at[i]) return Color.Lerp(stops[i - 1], stops[i], Mathf.InverseLerp(at[i - 1], at[i], e));
+                if (e <= at[i]) return Color.Lerp(stops[i - 1], stops[i], Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(at[i - 1], at[i], e)));
             return stops[stops.Length - 1];
         }
 
@@ -274,7 +275,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
             Color c = fever ? CapGold : CapColor(e);
             if (blown) c = Mathf.FloorToInt((float)now * 12f) % 2 == 0 ? new Color(1f, .2f, .17f) : new Color(.45f, .08f, .08f);
-            else if (danger) c = Mathf.FloorToInt((float)now * Mathf.Lerp(3f, 16f, dangerK)) % 2 == 0 ? new Color(1f, .55f, .15f) : new Color(1f, .2f, .17f);
+            else if (danger) c = Color.Lerp(new Color(.95f, .02f, .02f), new Color(1f, .22f, .12f), .5f + .5f * Mathf.Sin((float)now * Mathf.Lerp(8f, 30f, dangerK)));
 
             // fill column
             bool hasFill = e > .004f;
@@ -282,7 +283,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (hasFill)
             {
                 capFillRoot.localScale = new Vector3(1f, WinHeight * e, 1f);
-                float glow = 1f + e * 2.4f;
+                float glow = .7f + e * .9f; // gentle emission so the hue (blue/green/yellow/red) stays readable instead of washing out to white
                 capFillMat.SetColor("_BaseColor", c);
                 capFillMat.SetColor("_EmissionColor", c * glow);
             }

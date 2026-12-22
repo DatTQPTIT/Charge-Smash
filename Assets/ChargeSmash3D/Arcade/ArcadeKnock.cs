@@ -9,13 +9,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
     //  fruit (30%) smallest, can (50%) a bit bigger, gem (70%) the biggest.
     //
     //  Knock: right after the hammer slams onto the belt, its head sits there for a moment. An item that
-    //  rides into the head hits it and is thrown off the left or right of the belt, flying towards the player
-    //  (the camera). A fruit leaves a juice splash on the screen, a can or gem leaves a light crack; both fade
-    //  after a couple of seconds. Knocking an item off counts as letting it pass (no combo penalty, as before).
+    //  rides into the head hops back a little (a small arc, no growth, no flight to the screen) and then drops
+    //  off the front of the belt. Knocking an item off counts as letting it pass (no combo penalty).
     // ======================================================================================
     public sealed partial class ArcadeGame
     {
-        private const float KnockSeconds = .95f;   // flight time to the screen
+        private const float KnockSeconds = .7f;    // hop time
         private ArcadeScreenFx screenFx;
 
         private static float CategoryScale(ArcadeObjectType type)
@@ -103,51 +102,40 @@ namespace ChargeAndSmash.ThreeD.Arcade
             }
             if (item.tag != null) item.tag.gameObject.SetActive(false);
 
-            Camera c = cam != null ? cam : Camera.main;
+            // a small hop: it bounces back from the head (the belt carries items towards the hammer, so back = away from it),
+            // rises a little, then really falls: gravity pulls it off the belt, past the desk and out of the bottom of the screen.
+            // knockEnd is used as its velocity, knockT as the time since the hit.
             item.knockStart = item.visual.transform.position;
-            float side = Random.value < .5f ? -1f : 1f;
-            float sx = Screen.width * (.5f + side * Random.Range(.12f, .3f));
-            float sy = Screen.height * Random.Range(.4f, .66f);
-            item.knockEnd = c != null ? c.ScreenToWorldPoint(new Vector3(sx, sy, 6f)) : item.knockStart + new Vector3(side * 3f, 2f, -10f);
-            item.knockArc = Random.Range(1.4f, 2.3f);
-            item.fallSpin = new Vector3(Random.Range(-420f, 420f), Random.Range(-420f, 420f), Random.Range(-520f, 520f));
-            Vector2 hud;
-            item.knockHud = WorldToHud(item.knockEnd, out hud) ? hud : new Vector2(side * 380f, 80f);
+            item.knockEnd = new Vector3(Random.Range(1.3f, 2.0f), Random.Range(4.2f, 4.8f), -Random.Range(5f, 7f));
+            item.fallSpin = new Vector3(Random.Range(-260f, 260f), Random.Range(-260f, 260f), Random.Range(-320f, 320f));
 
             PlaySfx(ArcadeAudio.Id.Weak, .7f);
             if (juice != null) juice.Dust(item.knockStart + Vector3.up * .4f, new Color(.85f, .85f, .8f, .7f));
         }
 
+        private const float KnockGravity = 15f;
+
         private void UpdateKnock(MovingItem item)
         {
             if (item.visual == null) { item.binned = true; return; }
-            item.knockT += Time.deltaTime / KnockSeconds;
-            float t = Mathf.Clamp01(item.knockT);
-            float e = Mathf.Pow(t, 1.6f);
+            float dt = Time.deltaTime;
+            item.knockT += dt;
             Transform tr = item.visual.transform;
-            tr.position = Vector3.Lerp(item.knockStart, item.knockEnd, e) + Vector3.up * (item.knockArc * Mathf.Sin(t * Mathf.PI));
-            // an orthographic camera has no perspective, so the item is scaled up as it nears the glass
-            tr.localScale = item.baseScale * (1f + 2.6f * t * t);
-            tr.Rotate(item.fallSpin * Time.deltaTime, Space.World);
-            if (item.knockT >= 1f) KnockImpact(item);
+            Vector3 v = item.knockEnd;
+            v.y -= KnockGravity * dt;
+            item.knockEnd = v;
+            Vector3 p = tr.position + v * dt;
+            // it comes towards the player a little (orthographic camera: fake it with a slight scale-up)
+            tr.position = p;
+            tr.localScale = item.baseScale * (1f + .35f * Mathf.Clamp01(item.knockT / 1.2f));
+            tr.Rotate(item.fallSpin * dt, Space.World);
+            Camera c = cam != null ? cam : Camera.main;
+            bool offScreen = c != null && c.WorldToViewportPoint(p).y < -.25f;
+            if (offScreen || item.knockT > 3f) KnockImpact(item);
         }
 
         private void KnockImpact(MovingItem item)
         {
-            ArcadeObjectType type = item.spec.type;
-            if (screenFx != null)
-            {
-                if (type == ArcadeObjectType.Soft)
-                    screenFx.Splash(item.knockHud, FruitJuice[Mathf.Clamp(item.variant, 0, FruitJuice.Length - 1)], 6);
-                else
-                    screenFx.Crack(item.knockHud);
-            }
-            if (feedbackSounds && audio != null)
-            {
-                if (type == ArcadeObjectType.Soft) audio.PlayItem(0, true, .75f);
-                else audio.PlayItem(type == ArcadeObjectType.Medium ? 1 : 2, false, .75f);
-            }
-            if (juice != null) juice.HitStop(.04f);
             Destroy(item.visual);
             item.visual = null;
             item.binned = true;
