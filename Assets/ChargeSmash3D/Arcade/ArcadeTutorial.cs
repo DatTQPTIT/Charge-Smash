@@ -114,7 +114,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             game.TutLockInput(true);
             game.TutFreezeBelt(true);
-            game.TutPercent(def.tutorial != ArcadeTutorialKind.ObjectiveOnly); // the % labels help while learning; off for real play
+            game.TutPercent(def.tutorial != ArcadeTutorialKind.None && def.tutorial != ArcadeTutorialKind.ObjectiveOnly && def.tutorial != ArcadeTutorialKind.FirstTimer); // the % labels help while learning; off for real play
             ArcadeSpaceKeyHud.ForceHidden = true;
             if (game.LevelHud != null) game.LevelHud.SetVisible(false);
             yield return null;
@@ -125,6 +125,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 case ArcadeTutorialKind.NewCan: yield return NewObject(ArcadeObjectType.Medium, 1); break;
                 case ArcadeTutorialKind.NewGem: yield return NewObject(ArcadeObjectType.Hard, 2); break;
                 case ArcadeTutorialKind.Combined: yield return Combined(); break;
+                case ArcadeTutorialKind.NewFreeze: yield return NewBuff(ArcadeObjectType.Freeze); break;
+                case ArcadeTutorialKind.NewFever: yield return NewBuff(ArcadeObjectType.Frenzy); break;
+                case ArcadeTutorialKind.NewHazard: yield return NewHazard(); break;
                 default: yield return LevelTitle(); break;
             }
 
@@ -215,7 +218,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             yield return OverloadNote();
         }
 
-        // ---------------------------------------------------------------- level 2 / 3: one new object
+        // ---------------------------------------------------------------- level 3 / 4: one new object
         private IEnumerator NewObject(ArcadeObjectType type, int mark)
         {
             string name = type == ArcadeObjectType.Medium ? "lon" : "đá quý";
@@ -246,7 +249,85 @@ namespace ChargeAndSmash.ThreeD.Arcade
             yield return Say($"Giờ thử đập thêm {name} nhé!", Pos.Top);
         }
 
-        // ---------------------------------------------------------------- level 4: all three together
+        // ---------------------------------------------------------------- level 8 / 9: Tụ Băng (slow-mo) and Pin Vàng (fever)
+        private IEnumerator NewBuff(ArcadeObjectType type)
+        {
+            bool freeze = type == ArcadeObjectType.Freeze;
+            int mark = freeze ? 1 : 0;
+            float need = freeze ? .5f : .3f;
+            Dim(.86f);
+            SpotNone();
+            yield return Title($"LEVEL {def.number}", def.title, false);
+            HideTitle();
+
+            Dim(.78f);
+            game.TutSpawn(type, UnderHammer);
+            yield return WaitReal(.2f);
+            game.TutFocus(game.HammerWorld, .5f);
+            SpotWorld(() => game.HammerWorld, 320f, 300f);
+            yield return Say(freeze ? $"Đây là {A}Tụ Băng{E}!" : $"Đây là {A}Pin Vàng{E}!", Pos.Right);
+            yield return Say(freeze
+                ? $"Nạp tới vạch {A}50%{E} rồi đập vỡ nó, băng chuyền sẽ\n{A}chậm lại một nửa trong 6 giây{E}."
+                : $"Nạp tới vạch {A}30%{E} rồi đập vỡ nó để vào {A}FEVER 8 giây{E}:\nbúa luôn đầy điện, cứ bấm SPACE là đập!", Pos.Right);
+            game.TutUnfocus();
+            yield return GuidedSmash(type, mark, need, false);
+
+            // the buff is running: let the player feel it
+            Dim(0f);
+            SpotNone();
+            ArcadeSpaceKeyHud.ForceHidden = false;
+            if (freeze)
+            {
+                game.TutSpawn(ArcadeObjectType.Hard, 2.2f);
+                game.TutSpawn(ArcadeObjectType.Hard, 4.2f);
+            }
+            Show(freeze ? $"Băng chuyền đang chậm: {A}nạp cho đá quý{E} nào!" : $"Bấm {A}SPACE liên tục{E}!", Pos.Top);
+            game.TutFreezeBelt(false);
+            game.TutLockInput(false);
+            yield return WaitUntil(() => !game.TutBuffActive, 12f);
+            yield return WaitUntil(() => game.CurrentPhase == ArcadeGame.Phase.Idle, 2f);
+            game.TutLockInput(true);
+            game.TutFreezeBelt(true);
+            game.TutClearBuffs();
+            game.TutClearItems();
+            game.TutResetMachine();
+            HideCaption();
+        }
+
+        // ---------------------------------------------------------------- level 11: Pin Nổ, the object you must not hit
+        private IEnumerator NewHazard()
+        {
+            Dim(.86f);
+            SpotNone();
+            yield return Title($"LEVEL {def.number}", def.title, false);
+            HideTitle();
+
+            Dim(.78f);
+            const float ahead = 1.7f;
+            game.TutSpawn(ArcadeObjectType.Hazard, ahead);
+            yield return WaitReal(.2f);
+            Vector3 at = game.BeltWorld(game.HammerWorld.x + ahead * game.BeltUnitsPerBeat);
+            game.TutFocus(at, .45f);
+            SpotWorld(() => at, 320f, 300f);
+            yield return Say($"Đây là {A}Pin Nổ{E}. Đừng đập nó!", Pos.Right);
+            yield return Say($"Đập trúng là tụ nổ: búa bị {A}khoá 2 giây{E}\nvà mất hết combo.", Pos.Right);
+            yield return Say($"Chỉ cần {A}để nó trôi qua{E}, bạn được {A}+200 điểm{E}.", Pos.Right);
+            game.TutUnfocus();
+            HideCaption();
+            Dim(0f);
+            SpotNone();
+            impactCount = 0;
+            lastImpact = null;
+            game.TutFreezeBelt(false);
+            yield return WaitUntil(() => lastImpact == "dodge", 8f);
+            yield return WaitReal(.5f);
+            game.TutFreezeBelt(true);
+            Dim(.7f);
+            yield return Say("Né đẹp lắm! Nhịn tay đúng lúc cũng là một kỹ năng.", Pos.Top);
+            game.TutClearItems();
+        }
+
+        // ---------------------------------------------------------------- level 5: all three together
         private IEnumerator Combined()
         {
             Dim(.86f);
@@ -272,7 +353,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             yield return Say("Chọn đúng mức năng lượng cho từng vật nhé!", Pos.Top);
         }
 
-        // ---------------------------------------------------------------- level 5+: no tutorial, just the title
+        // ---------------------------------------------------------------- the other levels: no tutorial, just the title
         private IEnumerator LevelTitle()
         {
             Dim(.8f);
@@ -411,12 +492,31 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 SpotRect(() => hud.LevelRect, 26f);
                 yield return Say($"Hãy đập thật nhiều {A}hoa quả{E} trong {A}1 phút{E}!\nLevel này luôn được {A}3 sao{E}, cứ thoải mái làm quen nhé.", Pos.Bottom);
             }
+            else if (def.GoalLevel)
+            {
+                SpotRect(() => hud.ScoreRect, 26f);
+                yield return Say(def.number == 2
+                    ? $"Đạt {A}{def.ScoreGoal:N0}{E} điểm là qua màn, {A}không giới hạn thời gian{E}.\nMắc nhiều nhất {A}{def.starMistakes[1]} lỗi{E} thì được trọn {A}3 sao{E}!"
+                    : $"Đạt {A}{def.ScoreGoal:N0}{E} điểm để qua màn.", Pos.Bottom);
+            }
             else
             {
-                SpotRect(() => hud.LevelRect, 26f);
-                yield return Say($"Bạn có {A}{ArcadeLevels.TimeText(def.timeLimitSeconds)}{E} để kiếm điểm.\nHết giờ mà chưa được sao nào là {A}thua{E}!", Pos.Bottom);
+                if (def.tutorial == ArcadeTutorialKind.FirstTimer)
+                {
+                    SpotRect(() => hud.LevelRect, 26f);
+                    yield return Say($"Từ level này có {A}đồng hồ{E}: bạn có {A}{ArcadeLevels.TimeText(def.timeLimitSeconds)}{E} để kiếm điểm.\nHết giờ mà chưa được sao nào là {A}thua{E}!", Pos.Bottom);
+                }
                 SpotRect(() => hud.ScoreRect, 26f);
-                yield return Say($"Đạt {A}{def.starScores[0]:N0}{E} điểm để được {A}1 sao{E} và qua màn,\n{A}{def.starScores[2]:N0}{E} điểm là trọn {A}3 sao{E}!", Pos.Bottom);
+                yield return Say($"{A}{ArcadeLevels.TimeText(def.timeLimitSeconds)}{E}  •  {A}{def.starScores[0]:N0}{E} điểm để qua màn, {A}{def.starScores[2]:N0}{E} điểm để được {A}3 sao{E}.", Pos.Bottom);
+            }
+            if (def.objectives.Count > 0)
+            {
+                hud.RevealObjectives();
+                yield return WaitReal(.35f);
+                SpotRect(() => CardsRect(hud), 26f);
+                yield return Say(def.tutorial == ArcadeTutorialKind.ObjectiveOnly
+                    ? $"Từ level này có thêm {A}nhiệm vụ phụ{E}: {ObjectiveWords()}.\nKhông bắt buộc để qua màn, nhưng cần để được {A}sao thứ 3{E}!"
+                    : $"Nhiệm vụ phụ: {ObjectiveWords()}.", Pos.Bottom);
             }
         }
 
@@ -427,7 +527,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             {
                 ArcadeObjective o = def.objectives[i];
                 if (i > 0) s += i == def.objectives.Count - 1 ? " và " : ", ";
-                s += o.count + " " + ArcadeLevels.ObjectName(o.type, def.forcedFruitVariant == 0).ToLowerInvariant();
+                string t = ArcadeLevels.ObjectiveText(o, def.forcedFruitVariant == 0);
+                s += A + char.ToLowerInvariant(t[0]) + t.Substring(1) + E;
             }
             return s;
         }

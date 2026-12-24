@@ -36,6 +36,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         public RectTransform LevelRect => levelMeter != null ? levelMeter.root : null;
         public RectTransform ComboRect => comboMeter != null ? comboMeter.root : null;
         public RectTransform BannerRect => banner != null ? banner.root : null;
+        private float CardScale => def != null && def.objectives.Count > 2 ? .8f : 1f; // three cards must not reach the belt
         public int CardCount => cards.Count;
         public RectTransform CardRect(int i) => i >= 0 && i < cards.Count ? cards[i].root : null;
 
@@ -100,8 +101,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
             {
                 ArcadeObjective o = d.objectives[i];
                 ArcadeHudKit.ObjectiveCard c = ArcadeHudKit.MakeObjectiveCard(root, "Objective " + i, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                    new Vector2(-M + 4f, y), o.type, d.forcedFruitVariant == 0);
-                y -= c.root.sizeDelta.y - 14f;
+                    new Vector2(-M + 4f, y), o, d.forcedFruitVariant == 0);
+                y -= (c.root.sizeDelta.y - 14f) * CardScale;
                 c.root.gameObject.SetActive(false);
                 cards.Add(c);
                 cardReveal.Add(0f);
@@ -122,7 +123,8 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 starTick[i].rectTransform.localScale = Vector3.one;
                 starGlow[i].color = new Color(1f, .8f, .2f, 0f);
                 if (!on) continue;
-                float frac = d.starScores[i] / (float)d.starScores[2];
+                // no clock: the marks sit together at the end of the line and go out when the player makes too many mistakes
+                float frac = d.GoalLevel ? .7f + .15f * i : d.starScores[i] / (float)d.starScores[2];
                 Vector2 sp = new Vector2(Mathf.Lerp(start, end, frac), 40f * ArcadeHudKit.SpriteUnit);
                 starTick[i].rectTransform.anchoredPosition = sp;
                 starGlow[i].rectTransform.anchoredPosition = sp;
@@ -150,11 +152,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             }
         }
 
-        public void PulseObjective(ArcadeObjectType type)
+        public void PulseObjective(int i)
         {
-            if (def == null) return;
-            for (int i = 0; i < cards.Count; i++)
-                if (def.objectives[i].type == type) cards[i].pulse = 1f;
+            if (i >= 0 && i < cards.Count) cards[i].pulse = 1f;
         }
 
         // ---------------------------------------------------------------- feedback banner ("BẮT ĐẦU!", "CHÍNH XÁC!", "TRƯỢT!")
@@ -170,6 +170,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
             bannerHold = Mathf.Max(.4f, seconds);
         }
 
+        /// <summary>Changes the words of the banner that is on screen (combo praise).</summary>
+        public void SetHeadline(string text)
+        {
+            if (banner != null && bannerHold > 0f) banner.headline.text = text.ToUpperInvariant();
+        }
+
         public void HideBanner()
         {
             bannerHold = 0f;
@@ -183,6 +189,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
             if (string.IsNullOrEmpty(message)) return;
             string m = message.ToUpperInvariant();
             if (m.StartsWith("GIỮ SPACE")) return; // the old start hint: levels have their own tutorial
+            if (m.Contains("TRÚNG PIN NỔ")) { ShowBanner("NỔ RỒI!", "Gặp Pin Nổ thì đừng đập • búa khoá 2 giây", ArcadeHudKit.Red, 1.4f); return; }
+            if (m.StartsWith("NÉ PIN NỔ")) { ShowBanner("NÉ ĐẸP!", "+200 ĐIỂM", ArcadeHudKit.Green, .8f); return; }
+            if (m.StartsWith("FEVER FRENZY")) return; // the fever HUD already says it
+            if (m.StartsWith("TỤ BĂNG!")) { ShowBanner("CHẬM LẠI!", "Băng chuyền chậm một nửa trong 6 giây", ArcadeHudKit.Active, 1.2f); return; }
+            if (m.StartsWith("FEVER XONG") || m.StartsWith("SLOW-MO")) return;
             if (m.Contains("KHÔNG ĐỦ LỰC")) { ShowBanner("CHƯA ĐỦ LỰC!", "Giữ SPACE lâu hơn một chút", ArcadeHudKit.Red, 1.1f); return; }
             if (m.StartsWith("TRƯỢT")) { ShowBanner("TRƯỢT!", "Thả SPACE khi vật nằm dưới búa", ArcadeHudKit.Red, .9f); return; }
             if (m.Contains("QUÁ NHIỆT") || m.Contains("NỔ TỤ")) { ShowBanner("QUÁ TẢI!", "Tụ đầy 100% • hãy thả sớm hơn", ArcadeHudKit.Red, 1.4f); return; }
@@ -227,7 +238,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 float t = Mathf.Clamp01(cardReveal[i]);
                 float back = t <= 0f ? 0f : 1f + 2.2f * Mathf.Pow(t - 1f, 3f) + 1.2f * Mathf.Pow(t - 1f, 2f);
                 c.pulse = Mathf.MoveTowards(c.pulse, 0f, dt * 3f);
-                float s = back * (1f + .12f * c.pulse);
+                float s = back * (1f + .12f * c.pulse) * CardScale;
                 c.root.localScale = new Vector3(s, s, 1f);
             }
         }
@@ -282,13 +293,19 @@ namespace ChargeAndSmash.ThreeD.Arcade
             for (int i = 0; i < 3; i++)
             {
                 if (!starTick[i].gameObject.activeSelf) continue;
-                if (game.LevelScoring && shownScore >= def.starScores[i] && !starLit[i]) { starLit[i] = true; starAnim[i] = instant ? 1f : 0f; }
+                if (def.GoalLevel)
+                {
+                    bool lit = i < def.StarsForMistakes(game.LevelScoring ? game.LevelMistakes : 0);
+                    if (lit && !starLit[i]) starAnim[i] = 1f;
+                    starLit[i] = lit;
+                }
+                else if (game.LevelScoring && shownScore >= def.starScores[i] && !starLit[i]) { starLit[i] = true; starAnim[i] = instant ? 1f : 0f; }
                 UpdateStar(i, Time.unscaledDeltaTime);
             }
             float sp = 1f + .1f * Mathf.Clamp01((score - shownScore) / 300f);
             scoreMeter.value.rectTransform.localScale = new Vector3(sp, sp, 1f);
 
-            if (def.timeLimitSeconds > 0f && def.showTimer)
+            if (def.Timed)
             {
                 bool playing = game.Stage == ArcadeGame.LevelStage.Play;
                 float left = playing ? game.LevelTimeLeft : (game.Stage == ArcadeGame.LevelStage.Won || game.Stage == ArcadeGame.LevelStage.Lost ? 0f : def.timeLimitSeconds);
@@ -296,6 +313,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 levelMeter.value.text = $"{sec / 60}:{sec % 60:00}";
                 bool urgent = playing && left <= 10f;
                 levelMeter.value.color = urgent ? ArcadeHudKit.Red : ArcadeHudKit.Cream;
+            }
+            else if (def.GoalLevel)
+            {
+                int bad = game.LevelScoring ? game.LevelMistakes : 0;
+                levelMeter.value.text = $"{bad} LỖI";
+                levelMeter.value.color = bad <= def.starMistakes[1] ? ArcadeHudKit.Cream : (bad <= def.starMistakes[0] ? ArcadeHudKit.Amber : ArcadeHudKit.Red);
             }
             else
             {
@@ -318,7 +341,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 int have = Mathf.Min(game.ObjectiveCount(i), o.count);
                 bool done = have >= o.count;
                 cards[i].progress.text = done ? $"<color=#A5E77B>{have}/{o.count}</color>" : $"{have}/{o.count}";
-                cards[i].label.text = done ? "<color=#A5E77B>HOÀN THÀNH</color>" : "MỤC TIÊU";
+                cards[i].label.text = done ? "<color=#A5E77B>XONG</color>" : cards[i].title;
             }
         }
     }

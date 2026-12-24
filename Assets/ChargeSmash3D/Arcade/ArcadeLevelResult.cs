@@ -16,7 +16,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private CanvasGroup group;
         private RectTransform root, chassis, objectiveRow;
         private Image backdrop;
-        private Text label, headline, scoreValue, timeValue, comboValue, smashValue, objectiveHint, footer;
+        private Text smashLabel, label, headline, scoreValue, timeValue, comboValue, smashValue, objectiveHint, footer;
         private readonly Image[] stars = new Image[3];
         private readonly Text[] starNotes = new Text[3];
         private readonly List<ArcadeHudKit.KeyButton> buttons = new List<ArcadeHudKit.KeyButton>();
@@ -91,6 +91,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 ArcadeHudKit.SpriteImage(w, "ui_well_stat", ArcadeHudKit.Hex(0x232A27));
                 Text l = ArcadeHudKit.Text(w, "Label", ArcadeHudKit.Label, 18, ArcadeHudKit.LabelGrey, TextAnchor.MiddleCenter, top, new Vector2(0f, -10f), new Vector2(230f, 26f), false);
                 l.text = names[i];
+                if (i == 0) smashLabel = l;
                 values[i] = ArcadeHudKit.Text(w, "Value", ArcadeHudKit.Value, 46, ArcadeHudKit.Cream, TextAnchor.MiddleCenter, top, new Vector2(0f, -40f), new Vector2(230f, 60f));
                 if (i == 0) objectiveRow = ArcadeHudKit.Rect(w, "Objective row", top, new Vector2(.5f, .5f), new Vector2(0f, -70f), new Vector2(236f, 60f));
             }
@@ -106,7 +107,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             footer.text = "←  →  CHỌN   •   ENTER / SPACE / CLICK   •   ESC: MENU";
         }
 
-        public void Show(ArcadeLevelDef def, bool didWin, int starsWon, int previousStars, int score, float seconds, int maxCombo, int[] counts)
+        public void Show(ArcadeLevelDef def, bool didWin, int starsWon, int previousStars, int score, float seconds, int maxCombo, int smashed, int[] counts, int mistakes)
         {
             open = true;
             won = didWin;
@@ -121,10 +122,12 @@ namespace ChargeAndSmash.ThreeD.Arcade
             headline.color = didWin ? ArcadeHudKit.Cream : ArcadeHudKit.Red;
             scoreValue.text = "0";
             timeValue.text = ArcadeLevels.BestScore(def.number).ToString("N0");
-            smashValue.text = (counts != null && counts.Length > 0 ? counts[0] : 0).ToString();
+            bool hasObjectives = def.objectives.Count > 0;
+            smashLabel.text = hasObjectives ? "NHIỆM VỤ PHỤ" : "ĐẬP TRÚNG";
+            smashValue.text = hasObjectives ? "" : smashed.ToString();
             comboValue.text = maxCombo.ToString();
 
-            for (int i = 0; i < 3; i++) starNotes[i].text = def.alwaysThreeStars ? "" : $"{def.starScores[i]:N0} ĐIỂM";
+            for (int i = 0; i < 3; i++) starNotes[i].text = def.alwaysThreeStars ? "" : (def.GoalLevel ? (i == 0 ? "QUA MÀN" : $"≤ {def.starMistakes[i - 1]} LỖI") : $"{def.starScores[i]:N0} ĐIỂM");
             for (int i = 0; i < 3; i++)
             {
                 stars[i].rectTransform.localScale = Vector3.zero;
@@ -140,16 +143,22 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 ArcadeObjective o = def.objectives[i];
                 int have = Mathf.Min(i < counts.Length ? counts[i] : 0, o.count);
                 float cx = -118f + slot * (i + .5f);
-                RectTransform ic = ArcadeHudKit.Rect(objectiveRow, "Icon " + i, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(cx - (n == 1 ? 40f : 22f), 0f), new Vector2(n == 1 ? 64f : 40f, n == 1 ? 56f : 36f));
+                float iconSize = n == 1 ? 56f : (n == 2 ? 38f : 28f);
+                int font = n == 1 ? 40 : (n == 2 ? 24 : 17);
+                RectTransform ic = ArcadeHudKit.Rect(objectiveRow, "Icon " + i, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(cx - slot * .24f, 0f), new Vector2(iconSize, iconSize));
                 Image im = ArcadeHudKit.SpriteImage(ic, ArcadeHudKit.IconFor(o.type, def.forcedFruitVariant == 0), ArcadeHudKit.Amber);
+                if (o.kind == ArcadeObjectiveKind.Combo) { im.sprite = ArcadeHudKit.Star(); im.color = ArcadeHudKit.Amber; }
                 im.type = Image.Type.Simple;
                 im.preserveAspect = true;
-                Text tx = ArcadeHudKit.Text(objectiveRow, "Count " + i, ArcadeHudKit.Value, n == 1 ? 46 : 30, have >= o.count ? ArcadeHudKit.Green : ArcadeHudKit.Cream,
-                    TextAnchor.MiddleLeft, new Vector2(.5f, .5f), new Vector2(cx + (n == 1 ? 58f : 32f), 0f), new Vector2(n == 1 ? 120f : 64f, 50f));
+                Text tx = ArcadeHudKit.Text(objectiveRow, "Count " + i, ArcadeHudKit.Value, font, have >= o.count ? ArcadeHudKit.Green : ArcadeHudKit.Cream,
+                    TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(cx + slot * .2f, 0f), new Vector2(slot * .56f, 50f));
                 tx.text = $"{have}/{o.count}";
             }
+            bool objectivesOk = true;
+            for (int i = 0; i < n; i++) if ((i < counts.Length ? counts[i] : 0) < def.objectives[i].count) objectivesOk = false;
             objectiveHint.text = !didWin ? $"CẦN {def.starScores[0]:N0} ĐIỂM ĐỂ ĐƯỢC 1 SAO VÀ QUA MÀN" :
-                (previousStars > 0 && starsWon > previousStars ? $"KỶ LỤC MỚI: {starsWon} SAO!" : "");
+                (!objectivesOk ? "HOÀN THÀNH NHIỆM VỤ PHỤ ĐỂ ĐƯỢC SAO THỨ 3" :
+                (previousStars > 0 && starsWon > previousStars ? $"KỶ LỤC MỚI: {starsWon} SAO!" : (def.GoalLevel ? $"SỐ LỖI: {mistakes}" : "")));
 
             bool last = def.number >= ArcadeLevels.Count;
             nextBtn.label.text = last ? "VỀ MENU" : "LEVEL TIẾP";

@@ -32,7 +32,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private static readonly Color[] FruitJuice = { new Color(.84f, .95f, .42f), new Color(1f, .2f, .34f), new Color(1f, .93f, .55f) };
         private static readonly Color[] FruitPeel = { new Color(.84f, .08f, .08f), new Color(.24f, .6f, .22f), new Color(1f, .84f, .18f) };
         private static readonly Color[] FruitFlesh = { new Color(1f, .96f, .78f), new Color(1f, .3f, .38f), new Color(1f, .96f, .8f) };
-        private static readonly Color[] GemColor = { new Color(.92f, .04f, .16f), new Color(.78f, .94f, 1f), new Color(.06f, .84f, .4f) };
+        private static readonly Color[] GemColor = { new Color(.92f, .04f, .16f), new Color(.62f, .86f, 1f), new Color(.06f, .84f, .4f) };
         private static readonly Color[] CanMetal = { new Color(.2f, .45f, .95f), new Color(.82f, .84f, .86f) };
 
         private readonly int[] lastVariant = { -1, -1, -1 };
@@ -332,9 +332,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
             Color pale = Color.Lerp(c, Color.white, .38f);
             return new[]
             {
-                Mat(Tint(c, .82f), Tint(c, .42f), .95f, .25f),
-                Mat(Tint(c, 1.15f), Tint(c, .95f), .95f, .25f),
-                Mat(pale, Tint(pale, 1.05f), 1f, .1f)
+                Mat(Tint(c, .7f), Tint(c, .12f), .95f, .25f),
+                Mat(Tint(c, 1.05f), Tint(c, .30f), .95f, .25f),
+                Mat(pale, Tint(pale, .22f), 1f, .1f)
             };
         }
 

@@ -6,7 +6,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
     // ======================================================================================
     //  ArcadeGame - LEVEL MODE (partial class)
     //  StartLevel(n) runs one level of ArcadeLevels on the normal Arcade machine:
-    //    tutorial (ArcadeTutorial) -> practice -> objective reveal -> play until the score target -> result.
+    //    tutorial (ArcadeTutorial) -> practice -> objective reveal -> play (score goal, or countdown in the harder levels) -> result.
     //  The hooks at the bottom (Tut*) let the tutorial drive the machine: freeze the belt, lock the input,
     //  place objects under the hammer, charge by itself, hold the hammer up, zoom the camera, slow time down.
     // ======================================================================================
@@ -26,6 +26,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private float arcadeSessionSeconds = -1f;
         private int levelMaxCombo;
         private int levelSmashCount;
+        private float levelGoalTimer = -1f; // goal levels: a short moment between reaching the score and the result
 
         // camera focus (tutorial zoom)
         private Vector3 camFocusWorld;
@@ -40,19 +41,23 @@ namespace ChargeAndSmash.ThreeD.Arcade
         public bool LevelScoring => levelStage == LevelStage.Play || levelStage == LevelStage.Won;
         public float LevelPlaySeconds => levelPlaySeconds;
         public int LevelSmashCount => levelSmashCount;
+        /// <summary>Misses, weak hits, overloads and Pin No hits of the current run (they decide the stars of a level without a clock).</summary>
+        public int LevelMistakes => stats.whiffs + stats.weakHits + stats.overheats + stats.hazardHits;
         /// <summary>Seconds left on the countdown (0 when the level has no time limit).</summary>
         public float LevelTimeLeft => levelDef != null && levelDef.timeLimitSeconds > 0f ? Mathf.Max(0f, levelDef.timeLimitSeconds - levelPlaySeconds) : 0f;
         public ArcadeLevelHud LevelHud => levelHud;
-        public int ObjectiveCount(int i) => i >= 0 && i < objectiveCounts.Length ? objectiveCounts[i] : 0;
+        public int ObjectiveCount(int i)
+        {
+            if (levelDef == null || i < 0 || i >= objectiveCounts.Length) return 0;
+            return levelDef.objectives[i].kind == ArcadeObjectiveKind.Combo ? Mathf.Max(levelMaxCombo, combo) : objectiveCounts[i];
+        }
         /// <summary>Levels: the capacitor blows the moment it reaches 100 % (the endless Arcade keeps the 5.5 s grace time).</summary>
         private bool LevelInstantOverload => true; // touching 100 % blows the capacitor at once, in every mode
 
         private float LevelPace(double sec)
         {
             if (levelDef == null) return ArcadeTiming.Pace(sec);
-            float t = Mathf.Clamp01((float)(sec / Mathf.Max(1f, levelDef.paceRampSeconds)));
-            t = t * t * (3f - 2f * t);
-            return Mathf.Lerp(levelDef.paceStart, levelDef.paceEnd, t);
+            return ArcadeLevelTable.Pace(levelDef, sec);
         }
 
         private int LevelForcedVariant(ArcadeObjectType type)
@@ -94,6 +99,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             levelPlaySeconds = 0f;
             levelMaxCombo = 0;
             levelSmashCount = 0;
+            levelGoalTimer = -1f;
             songBeat = 0;
             startAt = Now; // no 3-2-1: the tutorial (or the level banner) opens the level
             beltFrozen = true;
@@ -119,9 +125,9 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 allowedTypes = levelDef != null ? levelDef.allowedTypes : null,
                 manualSpawn = manual,
                 fixedGapSeconds = fixedGap,
-                intensityBias = levelDef != null ? levelDef.intensityBias : 0f,
                 paceFn = LevelPaceForDirector
             };
+            if (levelDef != null && !manual && fixedGap <= 0f) ArcadeLevelTable.Configure(s, levelDef);
             ArcadeDirector d = new ArcadeDirector(s);
             d.RestartScheduleAt(songBeat);
             return d;
@@ -159,21 +165,33 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 if (combo > levelMaxCombo) levelMaxCombo = combo;
                 // the level lasts its whole time limit; when it runs out the stars are counted (no star = Lose)
                 if (levelDef != null && levelDef.timeLimitSeconds > 0f && levelPlaySeconds >= levelDef.timeLimitSeconds) { LevelFinish(StarsNow() > 0); return; }
+                // a level without a clock cannot be lost: it ends as soon as the score goal is reached
+                if (levelDef != null && levelDef.GoalLevel)
+                {
+                    if (levelGoalTimer < 0f && score >= levelDef.ScoreGoal) { levelGoalTimer = .8f; levelInputLocked = true; }
+                    else if (levelGoalTimer >= 0f)
+                    {
+                        levelGoalTimer -= Time.unscaledDeltaTime;
+                        if (levelGoalTimer < 0f) { LevelFinish(true); return; }
+                    }
+                }
             }
         }
 
         private void LevelImpact(string kind, ArcadeObjectType type, int earned, float stored)
         {
             if (!levelMode) return;
-            if (kind == "smash" && levelStage == LevelStage.Play && levelDef != null)
+            if (levelStage == LevelStage.Play && levelDef != null)
             {
-                levelSmashCount++;
+                if (kind == "smash") levelSmashCount++;
                 for (int i = 0; i < levelDef.objectives.Count; i++)
-                    if (levelDef.objectives[i].type == type)
-                    {
-                        objectiveCounts[i]++;
-                        if (levelHud != null) levelHud.PulseObjective(type);
-                    }
+                {
+                    ArcadeObjective o = levelDef.objectives[i];
+                    bool counts = o.kind == ArcadeObjectiveKind.Smash ? kind == "smash" && o.type == type : o.kind == ArcadeObjectiveKind.Dodge && kind == "dodge";
+                    if (!counts) continue;
+                    objectiveCounts[i]++;
+                    if (levelHud != null) levelHud.PulseObjective(i);
+                }
             }
             LevelImpactEvent?.Invoke(kind, type);
         }
@@ -182,15 +200,15 @@ namespace ChargeAndSmash.ThreeD.Arcade
         {
             if (levelDef == null) return 0;
             if (levelDef.alwaysThreeStars) return 3;
-            int stars = 0;
-            for (int i = 0; i < 3; i++) if (score >= levelDef.starScores[i]) stars = i + 1;
+            int stars = levelDef.GoalLevel ? (score >= levelDef.ScoreGoal ? levelDef.StarsForMistakes(LevelMistakes) : 0) : levelDef.StarsForScore(score);
+            if (stars == 3 && !ObjectivesDone()) stars = 2; // the objectives are needed for the 3rd star only
             return stars;
         }
 
         public bool ObjectivesDone()
         {
             if (levelDef == null) return false;
-            for (int i = 0; i < levelDef.objectives.Count; i++) if (objectiveCounts[i] < levelDef.objectives[i].count) return false;
+            for (int i = 0; i < levelDef.objectives.Count; i++) if (ObjectiveCount(i) < levelDef.objectives[i].count) return false;
             return true;
         }
 
@@ -203,6 +221,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             Time.timeScale = 1f;
             PlaySfx(ArcadeAudio.Id.GameOver);
             phase = Phase.Idle;
+            ClearBuffs();
             foreach (MovingItem item in items) DestroyItem(item);
             items.Clear();
             if (chargeElectricity != null) chargeElectricity.Stop();
@@ -213,9 +232,26 @@ namespace ChargeAndSmash.ThreeD.Arcade
             int prevStars = ArcadeLevels.Stars(levelDef.number);
             ArcadeLevels.Save(levelDef.number, stars, levelPlaySeconds, score);
             ArcadeTracking.EndRun(this, won ? "complete" : "fail");
-            if (levelResult != null) levelResult.Show(levelDef, won, stars, prevStars, score, levelPlaySeconds, levelMaxCombo, new[] { levelSmashCount });
+            int[] counts = new int[levelDef.objectives.Count];
+            for (int i = 0; i < counts.Length; i++) counts[i] = ObjectiveCount(i);
+            if (levelResult != null) levelResult.Show(levelDef, won, stars, prevStars, score, levelPlaySeconds, levelMaxCombo, levelSmashCount, counts, LevelMistakes);
             Debug.Log($"[Level] {levelDef.number} {(won ? "won" : "lost")}: score {score}, stars {stars}, time {levelPlaySeconds:0.0}s, smashed {levelSmashCount}");
         }
+
+        /// <summary>Ends a running fever / slow-mo at once (end of a level, end of a tutorial).</summary>
+        private void ClearBuffs()
+        {
+            if (director != null) director.feverTimer = director.freezeTimer = 0f;
+            wasFever = wasFreeze = false;
+            hammerEnergy = 0f;
+            if (feverText != null) feverText.transform.parent.gameObject.SetActive(false);
+            if (feverTint != null) feverTint.color = new Color(1f, .45f, .1f, 0f);
+            if (freezeTint != null) freezeTint.color = new Color(.3f, .8f, 1f, 0f);
+            if (freezeText != null) freezeText.text = "";
+        }
+
+        public bool TutBuffActive => FeverActive || FreezeActive;
+        public void TutClearBuffs() { ClearBuffs(); }
 
         public void LevelRestart() { if (levelDef != null) StartLevel(levelDef.number); }
 
@@ -332,8 +368,11 @@ namespace ChargeAndSmash.ThreeD.Arcade
         /// <summary>The level proper: score and objectives start at 0, the director picks the patterns.</summary>
         public void TutBeginPlay()
         {
+            ClearBuffs();
             TutClearItems();
             TutResetMachine();
+            ResetStats(); // mistakes made while practising do not count
+            levelGoalTimer = -1f;
             score = 0;
             combo = 0;
             shownScore = 0f;

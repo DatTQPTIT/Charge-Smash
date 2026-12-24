@@ -248,6 +248,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         /// <summary>"Objective / Category target": sticker on the left, "MỤC TIÊU 4/15" on the right.</summary>
         public sealed class ObjectiveCard
         {
+            public string title;
             public RectTransform root;
             public Image icon;
             public Text label, progress;
@@ -261,11 +262,14 @@ namespace ChargeAndSmash.ThreeD.Arcade
             {
                 case ArcadeObjectType.Soft: return apples ? "icon_apple" : "icon_fruits";
                 case ArcadeObjectType.Medium: return "icon_cans";
+                case ArcadeObjectType.Frenzy: return "icon_fever";
+                case ArcadeObjectType.Freeze: return "icon_freeze";
+                case ArcadeObjectType.Hazard: return "icon_bomb";
                 default: return "icon_gems";
             }
         }
 
-        public static ObjectiveCard MakeObjectiveCard(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 pos, ArcadeObjectType type, bool apples)
+        public static ObjectiveCard MakeObjectiveCard(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 pos, ArcadeObjective objective, bool apples)
         {
             Vector2 native = NativeSize("ui_objective_card", new Vector2(397f, 136f)); // 282 x 86 Figma + shadow
             ObjectiveCard c = new ObjectiveCard();
@@ -273,12 +277,15 @@ namespace ChargeAndSmash.ThreeD.Arcade
             SpriteImage(c.root, "ui_objective_card", Panel);
             // the card art is 298 x 102 (Figma 282 x 86 plus shadow): sticker left of the separator, readout right of it
             RectTransform ic = Rect(c.root, "Icon", new Vector2(0f, .5f), new Vector2(.5f, .5f), new Vector2(native.x * .2f, native.y * .03f), new Vector2(native.x * .3f, native.y * .66f));
-            c.icon = SpriteImage(ic, IconFor(type, apples), Amber);
+            bool comboGoal = objective.kind == ArcadeObjectiveKind.Combo;
+            c.icon = SpriteImage(ic, IconFor(objective.type, apples), Amber);
+            if (comboGoal) { c.icon.sprite = Star(); c.icon.color = Amber; }
             c.icon.preserveAspect = true;
             c.icon.type = Image.Type.Simple;
             c.label = Text(c.root, "Label", Label, 19, LabelGrey, TextAnchor.UpperRight, new Vector2(1f, 1f), new Vector2(-30f, -22f), new Vector2(220f, 26f), false);
             c.label.rectTransform.pivot = new Vector2(1f, 1f);
-            c.label.text = "MỤC TIÊU";
+            c.title = objective.kind == ArcadeObjectiveKind.Dodge ? "NÉ PIN NỔ" : (comboGoal ? "COMBO" : "ĐẬP");
+            c.label.text = c.title;
             c.progress = Text(c.root, "Progress", Value, 50, Cream, TextAnchor.LowerRight, new Vector2(1f, 0f), new Vector2(-30f, 26f), new Vector2(230f, 56f));
             c.progress.rectTransform.pivot = new Vector2(1f, 0f);
             c.progress.text = "0/0";

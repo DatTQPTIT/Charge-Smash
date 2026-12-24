@@ -85,7 +85,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
             ArcadeGame.ArcadeStats s = game.Stats;
             int previousHigh = PlayerPrefs.GetInt(HighScoreKey, 0);
-            bool isNewHigh = actionType == "complete" && game.Score > previousHigh;
+            bool isNewHigh = actionType == "complete" && !game.InLevel && game.Score > previousHigh; // a level never overwrites the Arcade record
             if (isNewHigh)
             {
                 PlayerPrefs.SetInt(HighScoreKey, game.Score);

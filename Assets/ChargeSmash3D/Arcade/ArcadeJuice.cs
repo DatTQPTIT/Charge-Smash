@@ -344,7 +344,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
 
         public void ComboMilestone(int combo, float multiplier, string praise = null)
         {
-            if (milestone != null)
+            if (milestone != null && praise != "") // "" = confetti only (levels show the words in their own banner)
             {
                 float k = Mathf.InverseLerp(1f, 4f, multiplier);
                 milestone.text = string.IsNullOrEmpty(praise) ? "COMBO " + combo + "!" : praise;

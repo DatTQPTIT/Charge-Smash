@@ -85,6 +85,7 @@ public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm,
     {
         public ArcadeObjectType type;
         public float gap;              // beats after the previous object
+        public bool fixedGap;          // level patterns: keep this gap even if it is too tight (a decision for the player)
         public ArcadePatternItem(ArcadeObjectType type, float gap) { this.type = type; this.gap = gap; }
     }
 
@@ -126,6 +127,13 @@ public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm,
         public float intensityBias;
         /// <summary>Belt pace at a given session time. Null = ArcadeTiming.Pace.</summary>
         public Func<double, float> paceFn;
+        /// <summary>Level patterns (ArcadeLevelDef.waves). Null = the endless Arcade pattern library.</summary>
+        public List<ArcadePattern> levelWaves;
+        /// <summary>Patterns with a special object: the first one after specialFirst seconds, then one every specialEvery seconds.</summary>
+        public List<ArcadePattern> levelSpecials;
+        public float specialFirst = 8f, specialEvery = 22f;
+        /// <summary>Levels: safe gaps are multiplied by this (1 = just enough time).</summary>
+        public float spacing = 1f;
         public float PaceAt(double sec) => paceFn != null ? paceFn(sec) : ArcadeTiming.Pace(sec);
     }
 
@@ -145,6 +153,8 @@ public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm,
 
         private int nextObjId = 1000;
         private Random rng;
+        private int lastWave = -1, specialIndex;
+        private double nextSpecialSec;
         private double curBeat;
         private readonly List<ArcadeScheduled> removed = new List<ArcadeScheduled>();
 
@@ -171,6 +181,9 @@ public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm,
             totalFrenzyBonus = 0;
             nextObjId = 1000;
             rng = settings.seed >= 0 ? new Random(settings.seed) : new Random();
+            lastWave = -1;
+            specialIndex = 0;
+            nextSpecialSec = settings.specialFirst;
         }
 
         // ---------------------------------------------------------------- pattern library (doc, section 4.1)
@@ -336,8 +349,51 @@ public static float MinSafeGapBeats(ArcadeObjectType type, float tau, float bpm,
             lastHitBeat = Math.Max(lastHitBeat, songBeat + settings.travelBeats - settings.minGapBeats);
         }
 
+        // ---------------------------------------------------------------- level patterns
+        /// <summary>One pattern of the current level. Specials are on a clock, so every run of a level gets the same number of them.</summary>
+        private void SpawnLevelWave()
+        {
+            double pace = settings.PaceAt(elapsedSec);
+            double arrivalSec = elapsedSec + Math.Max(0.0, (lastHitBeat - curBeat) * settings.CrotchetSeconds / pace);
+            ArcadePattern pat;
+            if (settings.levelSpecials != null && settings.levelSpecials.Count > 0 && arrivalSec >= nextSpecialSec)
+            {
+                pat = settings.levelSpecials[specialIndex % settings.levelSpecials.Count];
+                specialIndex++;
+                nextSpecialSec = arrivalSec + settings.specialEvery;
+            }
+            else
+            {
+                int n = settings.levelWaves.Count;
+                int i = rng.Next(n);
+                if (n > 1 && i == lastWave) i = (i + 1 + rng.Next(n - 1)) % n;
+                lastWave = i;
+                pat = settings.levelWaves[i];
+            }
+            currentPatternName = pat.name;
+
+            float carried = 0f; // beats since the last object that has to be hit
+            foreach (ArcadePatternItem it in pat.items)
+            {
+                float gap = Math.Max(settings.minGapBeats, it.gap);
+                if (ArcadeSpecs.Get(it.type).isHazard) carried += gap;
+                else
+                {
+                    if (!it.fixedGap)
+                    {
+                        double secondsAhead = Math.Max(0.0, (lastHitBeat + gap - curBeat) * settings.CrotchetSeconds / pace);
+                        float safe = ArcadeInvariant.MinSafeGapBeats(it.type, settings.tau, settings.bpm, settings.PaceAt(elapsedSec + secondsAhead));
+                        gap = Math.Max(gap, safe * settings.spacing - carried);
+                    }
+                    carried = 0f;
+                }
+                AddScheduled(it.type, lastHitBeat + gap, pat.name);
+            }
+        }
+
         private void SpawnNextWave()
         {
+            if (settings.levelWaves != null && settings.levelWaves.Count > 0) { SpawnLevelWave(); return; }
             double intensity = GetIntensity();
             List<ArcadePattern> valid = patterns.FindAll(p => PatternAllowed(p) && p.minIntensity <= intensity && (p.maxIntensity <= 0f || p.maxIntensity >= intensity));
             ArcadePattern pat;

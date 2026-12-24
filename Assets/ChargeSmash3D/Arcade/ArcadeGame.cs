@@ -104,6 +104,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
         private const float HammerX = -2.8f;
         private const float ExitX = -4.4f;
         private const float ObjectY = -0.34f;
+        private const float BeltLeftX = -3.7f; // the belt ends here (see ChargeSmash3DLabBuilder.BeltLeft)
         private const float FeverRaiseAngle = 110f;
         private const float FeverSlamSeconds = .07f;
         private const float BatteryInnerBottom = 6f;
@@ -474,6 +475,7 @@ private void Update()
                 // dodging a Pin No is rewarded with a flat bonus and never touches the combo
                 score += spec.baseScore;
                 stats.dodges++;
+                LevelImpact("dodge", ArcadeObjectType.Hazard, spec.baseScore, 0f);
                 ArcadeTracking.ObjectPassed(item.sched, spec, "hazard_dodged", director.GetIntensity(), spec.baseScore);
                 PlaySfx(ArcadeAudio.Id.Dodge);
                 SpawnPopup($"NÉ ĐƯỢC! +{spec.baseScore}", new Vector3(HammerX, ObjectY, 0f), 1);
@@ -742,6 +744,7 @@ private void Update()
                 Paralyze(now);
                 suppressOverloadSfx = false;
                 stats.hazardHits++;
+                LevelImpact("hazard", ArcadeObjectType.Hazard, 0, stored);
                 ArcadeTracking.Smash(target.sched, spec, stored, "hazard_hit", pendingBeatOffset, combo, 0, false);
                 PlaySfx(ArcadeAudio.Id.Explosion);
                 OnExplosionFx(pos, true);
@@ -856,6 +859,51 @@ private void Update()
             return part;
         }
 
+        // ---- flat signs on the special objects (two-sided)
+        private static Mesh boltMesh, triangleMesh;
+
+        private static Mesh FlatMesh(string name, Vector3[] v, int[] front)
+        {
+            int n = v.Length;
+            Vector3[] verts = new Vector3[n * 2], normals = new Vector3[n * 2];
+            int[] tris = new int[front.Length * 2];
+            for (int i = 0; i < n; i++) { verts[i] = verts[i + n] = v[i]; normals[i] = Vector3.back; normals[i + n] = Vector3.forward; }
+            for (int i = 0; i < front.Length; i += 3)
+            {
+                tris[i] = front[i]; tris[i + 1] = front[i + 1]; tris[i + 2] = front[i + 2];
+                tris[front.Length + i] = front[i] + n; tris[front.Length + i + 1] = front[i + 2] + n; tris[front.Length + i + 2] = front[i + 1] + n;
+            }
+            Mesh m = new Mesh { name = name, vertices = verts, normals = normals, triangles = tris };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh BoltMesh()
+        {
+            if (boltMesh == null)
+                boltMesh = FlatMesh("Bolt", new[] { new Vector3(.13f, .5f), new Vector3(.06f, -.07f), new Vector3(-.2f, -.07f), new Vector3(-.13f, -.5f), new Vector3(-.06f, .07f), new Vector3(.2f, .07f) },
+                    new[] { 0, 1, 2, 3, 4, 5 });
+            return boltMesh;
+        }
+
+        private static Mesh TriangleMesh()
+        {
+            if (triangleMesh == null)
+                triangleMesh = FlatMesh("Warning triangle", new[] { new Vector3(0f, .5f), new Vector3(.56f, -.46f), new Vector3(-.56f, -.46f) }, new[] { 0, 1, 2 });
+            return triangleMesh;
+        }
+
+        private static void FlatPart(Transform parent, string name, Mesh mesh, Vector3 pos, float yaw, float size, Material material)
+        {
+            GameObject go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localEulerAngles = new Vector3(0f, yaw, 0f);
+            go.transform.localScale = Vector3.one * size;
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
         private GameObject BuildProceduralItem(ArcadeObjectType type, bool frenzyBonus)
         {
             GameObject root = new GameObject("Arcade item");
@@ -866,46 +914,65 @@ private void Update()
                 case ArcadeObjectType.Frenzy:
                 {
                     float k = frenzyBonus ? .78f : 1f;
-                    Color gold = new Color(1f, .78f, .1f);
-                    Color glow = frenzyBonus ? new Color(1.6f, 1.05f, .1f) : new Color(1.1f, .7f, 0f);
-                    Material body = MakeMaterial(gold, glow, .7f, .6f);
-                    Material dark = MakeMaterial(new Color(.12f, .1f, .08f), Color.black);
-                    Part(t, PrimitiveType.Cylinder, "Battery body", new Vector3(0, .45f * k, 0), new Vector3(.62f * k, .42f * k, .62f * k), Vector3.zero, body);
-                    Part(t, PrimitiveType.Cylinder, "Battery band", new Vector3(0, .45f * k, 0), new Vector3(.645f * k, .07f * k, .645f * k), Vector3.zero, dark);
-                    Part(t, PrimitiveType.Cylinder, "Terminal", new Vector3(0, .91f * k, 0), new Vector3(.26f * k, .06f * k, .26f * k), Vector3.zero, MakeMaterial(new Color(.85f, .85f, .88f), Color.black, .8f, .9f));
-                    Material bolt = MakeMaterial(new Color(1f, 1f, .75f), new Color(2f, 2f, 1f));
-                    foreach (float z in new[] { -.32f * k, .32f * k })
-                    {
-                        Part(t, PrimitiveType.Cube, "Bolt top", new Vector3(.04f * k, .58f * k, z), new Vector3(.1f * k, .26f * k, .03f * k), new Vector3(0, 0, 22f), bolt);
-                        Part(t, PrimitiveType.Cube, "Bolt bottom", new Vector3(-.04f * k, .33f * k, z), new Vector3(.1f * k, .26f * k, .03f * k), new Vector3(0, 0, 22f), bolt);
-                    }
+                    Color gold = new Color(1f, .74f, .08f);
+                    Material body = MakeMaterial(gold, gold * (frenzyBonus ? .32f : .16f), .72f, .3f);
+                    Material dark = MakeMaterial(new Color(.1f, .09f, .09f), Color.black, .5f, .3f);
+                    Material metal = MakeMaterial(new Color(.8f, .8f, .82f), Color.black, .8f, .7f);
+                    Part(t, PrimitiveType.Cylinder, "Battery body", new Vector3(0, .45f * k, 0), new Vector3(.62f * k, .4f * k, .62f * k), Vector3.zero, body);
+                    Part(t, PrimitiveType.Cylinder, "Bottom cap", new Vector3(0, .05f * k, 0), new Vector3(.65f * k, .05f * k, .65f * k), Vector3.zero, dark);
+                    Part(t, PrimitiveType.Cylinder, "Top cap", new Vector3(0, .82f * k, 0), new Vector3(.65f * k, .06f * k, .65f * k), Vector3.zero, dark);
+                    Part(t, PrimitiveType.Cylinder, "Terminal", new Vector3(0, .93f * k, 0), new Vector3(.24f * k, .06f * k, .24f * k), Vector3.zero, metal);
+                    Material bolt = MakeMaterial(new Color(1f, 1f, .85f), new Color(1.1f, 1.05f, .7f));
+                    FlatPart(t, "Bolt front", BoltMesh(), new Vector3(0, .43f * k, -.33f * k), 0f, .56f * k, bolt);
+                    FlatPart(t, "Bolt back", BoltMesh(), new Vector3(0, .43f * k, .33f * k), 180f, .56f * k, bolt);
                     break;
                 }
                 case ArcadeObjectType.Freeze:
                 {
-                    Material ice = MakeMaterial(new Color(.45f, .9f, 1f), new Color(.2f, .8f, 1.1f), .85f, .1f);
-                    Material rim = MakeMaterial(new Color(.15f, .35f, .6f), Color.black, .6f, .5f);
-                    Material crystal = MakeMaterial(new Color(.8f, 1f, 1f), new Color(.6f, 1.4f, 1.6f), .9f, .0f);
+                    Material ice = MakeMaterial(new Color(.16f, .55f, .85f), new Color(.02f, .12f, .2f), .85f, .15f);
+                    Material rim = MakeMaterial(new Color(.75f, .82f, .88f), Color.black, .75f, .7f);
+                    Material frost = MakeMaterial(new Color(.86f, .97f, 1f), new Color(.12f, .24f, .28f), .6f, 0f);
+                    Material crystal = MakeMaterial(new Color(.62f, .9f, 1f), new Color(.1f, .35f, .45f), .95f, 0f);
                     Part(t, PrimitiveType.Cylinder, "Capacitor body", new Vector3(0, .42f, 0), new Vector3(.6f, .38f, .6f), Vector3.zero, ice);
-                    Part(t, PrimitiveType.Cylinder, "Rim bottom", new Vector3(0, .06f, 0), new Vector3(.66f, .05f, .66f), Vector3.zero, rim);
-                    Part(t, PrimitiveType.Cylinder, "Rim top", new Vector3(0, .8f, 0), new Vector3(.66f, .05f, .66f), Vector3.zero, rim);
-                    Part(t, PrimitiveType.Cube, "Crystal 1", new Vector3(0, .98f, 0), new Vector3(.24f, .24f, .24f), new Vector3(45f, 45f, 0), crystal);
-                    Part(t, PrimitiveType.Cube, "Crystal 2", new Vector3(-.2f, .9f, 0), new Vector3(.15f, .15f, .15f), new Vector3(30f, 20f, 40f), crystal);
-                    Part(t, PrimitiveType.Cube, "Crystal 3", new Vector3(.2f, .9f, 0), new Vector3(.15f, .15f, .15f), new Vector3(20f, 60f, 10f), crystal);
+                    Part(t, PrimitiveType.Cylinder, "Rim bottom", new Vector3(0, .05f, 0), new Vector3(.65f, .045f, .65f), Vector3.zero, rim);
+                    Part(t, PrimitiveType.Cylinder, "Rim top", new Vector3(0, .79f, 0), new Vector3(.65f, .045f, .65f), Vector3.zero, rim);
+                    // snow on the lid, icicles hanging from it, a snowflake on the front
+                    Part(t, PrimitiveType.Sphere, "Snow", new Vector3(0, .84f, 0), new Vector3(.66f, .2f, .66f), Vector3.zero, frost);
+                    float[] drop = { -.22f, -.08f, .07f, .21f };
+                    for (int i = 0; i < drop.Length; i++)
+                        Part(t, PrimitiveType.Capsule, "Icicle", new Vector3(drop[i], .72f - (i % 2) * .03f, -.24f), new Vector3(.075f, .11f + (i % 2) * .04f, .075f), Vector3.zero, frost);
+                    for (int i = 0; i < 3; i++)
+                        Part(t, PrimitiveType.Cube, "Snowflake", new Vector3(0, .37f, -.315f), new Vector3(.045f, .34f, .02f), new Vector3(0, 0, i * 60f), frost);
+                    Part(t, PrimitiveType.Cube, "Crystal 1", new Vector3(.02f, 1f, 0), new Vector3(.17f, .3f, .17f), new Vector3(0, 45f, 6f), crystal);
+                    Part(t, PrimitiveType.Cube, "Crystal 2", new Vector3(-.17f, .95f, 0), new Vector3(.12f, .22f, .12f), new Vector3(0, 30f, 28f), crystal);
+                    Part(t, PrimitiveType.Cube, "Crystal 3", new Vector3(.19f, .95f, 0), new Vector3(.12f, .2f, .12f), new Vector3(0, 60f, -26f), crystal);
                     break;
                 }
                 case ArcadeObjectType.Hazard:
                 {
-                    Material shell = MakeMaterial(new Color(.22f, .07f, .32f), new Color(.45f, .0f, .7f), .6f, .4f);
-                    Material spike = MakeMaterial(new Color(.9f, .15f, .2f), new Color(1.6f, .1f, .15f));
-                    Part(t, PrimitiveType.Sphere, "Bomb shell", new Vector3(0, .44f, 0), Vector3.one * .78f, Vector3.zero, shell);
-                    Vector3[] dirs = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back, new Vector3(1, 1, 0).normalized, new Vector3(-1, 1, 0).normalized };
-                    foreach (Vector3 d in dirs)
+                    // a swollen, leaking battery with a warning sign and a sparking terminal
+                    Material shell = MakeMaterial(new Color(.62f, .05f, .05f), new Color(.12f, 0f, 0f), .6f, .25f);
+                    Material dark = MakeMaterial(new Color(.07f, .06f, .07f), Color.black, .45f, .3f);
+                    Material sign = MakeMaterial(new Color(1f, .74f, .05f), new Color(.35f, .22f, 0f), .3f, 0f);
+                    Material hot = MakeMaterial(new Color(1f, .45f, .1f), new Color(2.2f, .7f, .1f));
+                    Material acid = MakeMaterial(new Color(.55f, .85f, .15f), new Color(.2f, .45f, .02f), .9f, 0f);
+                    Part(t, PrimitiveType.Cylinder, "Battery body", new Vector3(0, .44f, 0), new Vector3(.6f, .4f, .6f), Vector3.zero, shell);
+                    Part(t, PrimitiveType.Sphere, "Swelling", new Vector3(0, .45f, 0), new Vector3(.82f, .62f, .78f), Vector3.zero, shell);
+                    Part(t, PrimitiveType.Cylinder, "Bottom cap", new Vector3(0, .05f, 0), new Vector3(.64f, .05f, .64f), Vector3.zero, dark);
+                    Part(t, PrimitiveType.Cylinder, "Top cap", new Vector3(0, .83f, 0), new Vector3(.64f, .05f, .64f), Vector3.zero, dark);
+                    Part(t, PrimitiveType.Cylinder, "Terminal", new Vector3(0, .92f, 0), new Vector3(.22f, .05f, .22f), Vector3.zero, dark);
+                    FlatPart(t, "Sign edge", TriangleMesh(), new Vector3(0, .45f, -.405f), 0f, .54f, dark);
+                    FlatPart(t, "Warning sign", TriangleMesh(), new Vector3(0, .44f, -.415f), 0f, .43f, sign);
+                    Part(t, PrimitiveType.Cube, "Mark", new Vector3(0, .46f, -.425f), new Vector3(.05f, .15f, .01f), Vector3.zero, dark);
+                    Part(t, PrimitiveType.Cube, "Mark dot", new Vector3(0, .335f, -.425f), new Vector3(.05f, .045f, .01f), Vector3.zero, dark);
+                    Part(t, PrimitiveType.Sphere, "Spark core", new Vector3(0, 1.0f, 0), Vector3.one * .15f, Vector3.zero, hot);
+                    for (int i = 0; i < 5; i++)
                     {
-                        GameObject s = Part(t, PrimitiveType.Capsule, "Spike", new Vector3(0, .44f, 0) + d * .42f, new Vector3(.12f, .16f, .12f), Vector3.zero, spike);
-                        s.transform.localRotation = Quaternion.FromToRotation(Vector3.up, d);
+                        float a = (i * 36f + 18f) * Mathf.Deg2Rad;
+                        Part(t, PrimitiveType.Cube, "Spark", new Vector3(Mathf.Cos(a) * .17f, 1.0f + Mathf.Sin(a) * .17f, 0), new Vector3(.035f, .15f, .035f), new Vector3(0, 0, a * Mathf.Rad2Deg - 90f), hot);
                     }
-                    Part(t, PrimitiveType.Sphere, "Fuse", new Vector3(0, .9f, 0), Vector3.one * .15f, Vector3.zero, spike);
+                    Part(t, PrimitiveType.Capsule, "Leak", new Vector3(.25f, .7f, -.24f), new Vector3(.08f, .1f, .06f), new Vector3(0, 0, 8f), acid);
+                    Part(t, PrimitiveType.Sphere, "Puddle", new Vector3(.2f, .015f, -.3f), new Vector3(.42f, .03f, .22f), Vector3.zero, acid);
                     break;
                 }
             }
@@ -1000,7 +1067,7 @@ private void Update()
             freezeTint.color = new Color(.3f, .8f, 1f, 0f);
             freezeTint.raycastTarget = false;
             freezeText = MakeText(freezeRoot, "Freeze Text", Vector2.zero, new Vector2(900f, 60f), 40, TextAnchor.MiddleCenter, new Color(.55f, .92f, 1f), font, true);
-            SetAnchors(freezeText.rectTransform, new Vector2(.5f, 1), new Vector2(0, -290));
+            SetAnchors(freezeText.rectTransform, new Vector2(.5f, 1), new Vector2(0, -212));
             freezeText.text = "";
 
             // ---- item tags, popups, impact flash ----
@@ -1086,7 +1153,13 @@ private void UpdateHud()
             {
                 comboPulse = 1f;
                 string praise = PraiseFor(combo);
-                if (praise != null && juice != null) { juice.ComboMilestone(combo, Multiplier, praise); MilestoneSfx(combo); }
+                if (praise != null && levelMode && levelHud != null)
+                {
+                    // the banner already says CHÍNH XÁC: change its words instead of drawing a second text over it
+                    levelHud.SetHeadline(praise);
+                    if (juice != null) juice.ComboMilestone(combo, Multiplier, "");
+                }
+                else if (praise != null && juice != null) { juice.ComboMilestone(combo, Multiplier, praise); MilestoneSfx(combo); }
             }
             lastComboForPulse = combo;
         }
@@ -1212,12 +1285,14 @@ private void UpdateVisuals(double now)
             if (beltSlats != null && (began || holdForMenu))
             {
                 // the belt idles slowly behind the menu
-                float slatScale = holdForMenu ? .3f : beltScale;
+                float slatScale = holdForMenu ? .3f : (levelMode && beltFrozen ? 0f : beltScale);
+                float slatSpeed = UnitsPerBeat * slatScale / (float)Crotchet; // same speed as the objects lying on the belt
+                float loop = beltSlats.Length * .5f;
                 foreach (Transform slat in beltSlats)
                 {
                     if (slat == null) continue;
-                    float x = slat.localPosition.x - Time.deltaTime * 2f * slatScale;
-                    if (x < -5.2f) x += 14f;
+                    float x = slat.localPosition.x - Time.deltaTime * slatSpeed;
+                    if (x < BeltLeftX) x += loop;
                     slat.localPosition = new Vector3(x, slat.localPosition.y, slat.localPosition.z);
                 }
             }
@@ -1255,7 +1330,9 @@ private void UpdateVisuals(double now)
                 }
                 else
                 {
-                    feverText.text = $"FEVER FRENZY!  BẤM SPACE!   {Mathf.Max(0f, director.feverTimer):0.0}s   x{feverHitsThisFever}";
+                    feverText.text = levelMode
+                        ? $"FEVER  {Mathf.Max(0f, director.feverTimer):0.0}s"
+                        : $"FEVER FRENZY!  BẤM SPACE!   {Mathf.Max(0f, director.feverTimer):0.0}s   x{feverHitsThisFever}";
                     float pulse = 1f + .06f * Mathf.Sin((float)now * 16f);
                     feverText.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
                     feverTint.color = new Color(1f, .45f, .1f, .07f + .05f * Mathf.Sin((float)now * 9f));

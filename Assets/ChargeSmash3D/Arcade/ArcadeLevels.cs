@@ -4,46 +4,9 @@ using UnityEngine;
 namespace ChargeAndSmash.ThreeD.Arcade
 {
     // ======================================================================================
-    //  LEVEL MODE - data
-    //  Every level re-uses the Arcade mechanics (hold Space = charge, release = the hammer smashes by itself).
-    //  * Level 1: the tutorial, then one minute of free play with fruit. No clock on screen, always 3 stars.
-    //  * Levels 2-4: one kind of object each (fruit / cans / gems) against a countdown (timeLimitSeconds).
-    //    Stars come from the score when time is up: starScores = { 1 star, 2 stars, 3 stars }.
-    //    No star at all = Lose, at least 1 star = Win. The next level unlocks after a win.
-    //  * No special objects (Pin No, freeze, fever) in these levels: the director only schedules allowedTypes.
-    //  * Touching 100 % blows the capacitor at once (no grace time), see ArcadeGame.LevelInstantOverload.
-    //  Tune the numbers here; nothing else has to change.
+    //  LEVEL MODE - access to the level table and the saved progress.
+    //  The 20 levels themselves (patterns, speed, star scores, objectives) are in ArcadeLevelData.cs.
     // ======================================================================================
-    public enum ArcadeTutorialKind { None, Basics, NewCan, NewGem, Combined, ObjectiveOnly }
-
-    public sealed class ArcadeObjective
-    {
-        public ArcadeObjectType type;
-        public int count;
-        public ArcadeObjective(ArcadeObjectType type, int count) { this.type = type; this.count = count; }
-    }
-
-    public sealed class ArcadeLevelDef
-    {
-        public int number;
-        public string title;
-        public int scoreTarget;                 // = the score of the first star (shown as the goal)
-        public int[] starScores = { 0, 0, 0 }; // score needed for 1 / 2 / 3 stars
-        public bool alwaysThreeStars;           // level 1: free play, 3 stars whatever the score
-        public bool showTimer = true;           // false: no clock on screen (level 1)
-        public float parSeconds;                // (unused)
-        public float timeLimitSeconds;          // play time of the level (0 = no limit); the level ends when it runs out
-        public ArcadeObjectType[] allowedTypes;
-        public List<ArcadeObjective> objectives = new List<ArcadeObjective>();
-        public bool[] marks = { true, true, true }; // which of the 30 / 50 / 70 % marks the capacitor shows
-        public ArcadeTutorialKind tutorial;
-        public float practiceSeconds;           // free practice before the objective is revealed (tutorial levels)
-        public float practiceGapSeconds = 5f;   // one object every N seconds while practising
-        public float paceStart = .5f, paceEnd = .8f, paceRampSeconds = 90f;
-        public float intensityBias;
-        public int forcedFruitVariant = -1;     // 0 = apples only (level 1)
-    }
-
     public static class ArcadeLevels
     {
         private const string StarsKey = "ChargeSmash_V2_Level{0}_Stars";
@@ -69,43 +32,7 @@ namespace ChargeAndSmash.ThreeD.Arcade
             return list[Mathf.Clamp(number - 1, 0, list.Count - 1)];
         }
 
-        private static void Build()
-        {
-            const ArcadeObjectType Soft = ArcadeObjectType.Soft, Medium = ArcadeObjectType.Medium, Hard = ArcadeObjectType.Hard;
-            all = new List<ArcadeLevelDef>();
-
-            // Star scores = 35 % / 60 % / 85 % of the best score a flawless run could reach in that time
-            // (every scheduled object smashed, combo never broken), measured on the director's schedule.
-            all.Add(new ArcadeLevelDef
-            {
-                number = 1, title = "NẠP & XẢ", scoreTarget = 0, starScores = new[] { 0, 0, 0 }, alwaysThreeStars = true, showTimer = false,
-                timeLimitSeconds = 60f, allowedTypes = new[] { Soft },
-                marks = new[] { true, false, false }, tutorial = ArcadeTutorialKind.Basics,
-                practiceSeconds = 0f, paceStart = .45f, paceEnd = .45f,
-                forcedFruitVariant = 0
-            });
-            all.Add(new ArcadeLevelDef
-            {
-                number = 2, title = "HOA QUẢ 30%", scoreTarget = 3900, starScores = new[] { 3900, 6800, 9600 },
-                timeLimitSeconds = 90f, allowedTypes = new[] { Soft },
-                marks = new[] { true, false, false }, tutorial = ArcadeTutorialKind.None,
-                practiceSeconds = 0f, paceStart = .55f, paceEnd = .55f
-            });
-            all.Add(new ArcadeLevelDef
-            {
-                number = 3, title = "LON 50%", scoreTarget = 11700, starScores = new[] { 11700, 20000, 28400 },
-                timeLimitSeconds = 90f, allowedTypes = new[] { Medium },
-                marks = new[] { false, true, false }, tutorial = ArcadeTutorialKind.NewCan,
-                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .6f, paceEnd = .6f
-            });
-            all.Add(new ArcadeLevelDef
-            {
-                number = 4, title = "ĐÁ QUÝ 70%", scoreTarget = 24000, starScores = new[] { 24000, 41100, 58300 },
-                timeLimitSeconds = 90f, allowedTypes = new[] { Hard },
-                marks = new[] { false, false, true }, tutorial = ArcadeTutorialKind.NewGem,
-                practiceSeconds = 10f, practiceGapSeconds = 5f, paceStart = .65f, paceEnd = .65f
-            });
-        }
+        private static void Build() { all = ArcadeLevelTable.Build(); }
 
         // ---------------------------------------------------------------- progress (PlayerPrefs)
         public static int Stars(int number) => PlayerPrefs.GetInt(string.Format(StarsKey, number), 0);
@@ -154,6 +81,22 @@ namespace ChargeAndSmash.ThreeD.Arcade
                 case ArcadeObjectType.Medium: return "LON";
                 case ArcadeObjectType.Hard: return "ĐÁ QUÝ";
                 default: return ArcadeSpecs.Get(type).name;
+            }
+        }
+
+        /// <summary>"Đập 8 lon", "Né 4 Pin Nổ", "Đạt combo 15".</summary>
+        public static string ObjectiveText(ArcadeObjective o, bool apples)
+        {
+            switch (o.kind)
+            {
+                case ArcadeObjectiveKind.Dodge: return $"Né {o.count} Pin Nổ";
+                case ArcadeObjectiveKind.Combo: return $"Đạt combo {o.count}";
+            }
+            switch (o.type)
+            {
+                case ArcadeObjectType.Frenzy: return $"Đập {o.count} Pin Vàng";
+                case ArcadeObjectType.Freeze: return $"Đập {o.count} Tụ Băng";
+                default: return $"Đập {o.count} {ObjectName(o.type, apples).ToLowerInvariant()}";
             }
         }
     }
